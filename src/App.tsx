@@ -1,0 +1,47 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { Welcome } from './pages/participant/Welcome';
+import { InfoForm } from './pages/participant/InfoForm';
+import { Question } from './pages/participant/Question';
+import { Complete } from './pages/participant/Complete';
+import { AdminLayout } from './components/admin/AdminLayout';
+import { AdminLogin } from './pages/admin/Login';
+import { Dashboard } from './pages/admin/Dashboard';
+import { Participants } from './pages/admin/Participants';
+import { ParticipantReport } from './pages/admin/ParticipantReport';
+import { LinkGenerator } from './pages/admin/LinkGenerator';
+import { ExportPage } from './pages/admin/Export';
+import { Companies } from './pages/admin/Companies';
+import { Inventories } from './pages/admin/Inventories';
+import { Import } from './pages/admin/Import';
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/t/:token" element={<Welcome />} />
+        <Route path="/t/:token/info" element={<InfoForm />} />
+        <Route path="/t/:token/q/:index" element={<Question />} />
+        <Route path="/t/:token/done" element={<Complete />} />
+        <Route path="/t/:token/report" element={<div className="min-h-screen flex items-center justify-center bg-background p-4"><div className="text-center"><h1 className="text-2xl font-bold mb-2">Detaylı Rapor</h1><p className="text-gray-600 dark:text-gray-400">Yakında eklenecek</p></div></div>} />
+
+        <Route element={<AdminLayout />}>
+          <Route path="/admin/login" element={<AdminLogin />} />
+          <Route path="/admin" element={<Dashboard />} />
+          <Route path="/admin/participants" element={<Participants />} />
+<Route path="/admin/participants/:id/report" element={<ParticipantReport />} />
+<Route path="/admin/links" element={<LinkGenerator />} />
+          <Route path="/admin/inventories" element={<Inventories />} />
+          <Route path="/admin/companies" element={<Companies />} />
+          <Route path="/admin/import" element={<Import />} />
+          <Route path="/admin/reports" element={<div className="min-h-screen flex items-center justify-center bg-background p-4"><div className="text-center"><h1 className="text-2xl font-bold mb-2">Raporlar</h1><p className="text-gray-600 dark:text-gray-400">Yakında eklenecek</p></div></div>} />
+          <Route path="/admin/export" element={<ExportPage />} />
+        </Route>
+
+        <Route path="/" element={<Navigate to="/t/sample-token-123" replace />} />
+        <Route path="*" element={<Navigate to="/t/sample-token-123" replace />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+export default App;

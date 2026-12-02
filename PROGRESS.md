@@ -1,0 +1,108 @@
+# PROGRESS
+
+## Bitti
+- spec.docx okundu
+- Mimari plan (ARCHITECTURE.md) ve kararlar (DECISIONS.md) yazıldı
+- React + Vite + TS + Tailwind v3 iskelet kuruldu
+- Supabase local stack çalışıyor (PostgreSQL, Kong, PostgREST, Auth)
+- DB şeması uygulandı (11 tablo, RLS politikaları, indexler)
+- update_question_count() fonksiyonu düzeltildi (INSERT/UPDATE/DELETE destekli)
+- Seed verisi idempotent hale getirildi ve uygulandı:
+  - 1 şirket (İzgören Akademi Bursa)
+  - 2 envanter (ÖRNEK: 30 soru, 5 ölçek | Liderlik: 18 soru, 3 ölçek)
+  - 48 soru (5'li Likert, farklı ters puanlı desenler)
+  - 24 score_band (8 ölçek × 3 band)
+  - 2 assignment (token: sample-token-123, test-token-456)
+- git init + ilk commit atıldı
+- **Aşama 2: Katılımcı akışı TAMAMLANDI**
+  - Welcome screen (KVKK, consent, start)
+  - Info form (ad soyad, pozisyon, departman)
+  - Question screen (Likert 1-5, progress bar, prev/next, auto-save)
+  - Complete screen (teşekkür, sonuç gösterimi opsiyonel)
+  - Hooks: useInventory, useParticipant (localStorage + Supabase sync)
+  - Scoring: calculateScores, getStrengthsAndDevelopmentAreas, generateSummary
+  - UI bileşenleri: Button, Input, Card, ProgressBar, Checkbox, LikertScale
+  - Tailwind v3 + custom color palette (turuncu/kırmızı/siyah/beyaz/gri)
+  - Build geçiyor (dist/ oluşuyor)
+- **Aşama 3: Puanlama motoru TAMAMLANDI**
+  - Sonuçlar results tablosuna kaydediliyor (raw_score, normalized_score, band_label, band_comment)
+  - Ters puanlı sorular işleniyor (6 - value)
+  - Normalize: 0-100 aralığına çevriliyor
+  - Band eşleşmesi: score_bands tablosundan label + comment
+- **Aşama 4: Admin paneli TAMAMLANDI**
+  - Admin auth (email/şifre, Supabase service role, localStorage persist)
+  - AdminLayout (responsive sidebar, mobile overlay, user menu, logout)
+  - Dashboard: istatistik kartları, şirket/envanter dağılım grafikleri (Recharts), son katılımcılar tablosu
+  - Katılımcı sayfası: arama, filtre (şirket, envanter, durum, tarih), sayfalama
+- **Aşama 5: Bireysel rapor TAMAMLANDI**
+  - useParticipantReport hook (admin client ile veri çekme)
+  - ParticipantReport sayfası: çubuk grafik (Recharts BarChart), radar grafik (RadarChart)
+  - Güçlü yönler / gelişim alanları kartları (band_comment ile)
+  - Detaylı tablo: ham/max/normalize puan, bant, yorum
+  - PDF/Yazdır butonu (window.print)
+  - Katılımcılar tablosundan "Rapor" linki ile erişim
+- **Aşama 6: Link + QR üretici TAMAMLANDI**
+  - LinkGenerator sayfası: şirket/envanter seç → UUID token + 30 gün geçerli link
+  - QR kod görüntüleme (qrcode.react SVG), kopyalama, indirme, test etme
+  - Mevcut atamalar tablosu: token, durum, süre, işlemler (link kopyala)
+  - Route /admin/links AdminLayout altında
+- **Aşama 7: Excel/CSV export TAMAMLANDI**
+  - ExportPage: envanter seç → XLSX/CSV indir (xlsx SheetJS)
+  - Ölçek detayları opsiyonel (normalize, ham, bant, yorum sütunları)
+  - Önizleme tablosu (ilk 10 kayıt)
+  - Şirket toplu raporu: detaylı veri + özet sayfa (ortalama puanlar, tamamlanma oranı)
+  - Route /admin/export AdminLayout altında
+- **Aşama 8: PWA ayarları TAMAMLANDI**
+  - vite-plugin-pwa kurulumu (autoUpdate, offline cache)
+  - Manifest: name, icons, theme_color, display=standalone
+  - 8 icon boyutu (72-512px) canvas ile oluşturuldu
+  - index.html: manifest link, apple-touch-icon, theme-color, SW registration
+  - Workbox: JS/CSS/asset precache, Google Fonts runtime caching
+- **Aşama 9: Görsel cilalama TAMAMLANDI**
+  - CSS değişkenleri ile tema (light/dark) - smooth transitions
+  - Tailwind config: border-hover, border-dark-hover renkleri eklendi
+  - Card/Button/Input bileşenleri: hover, active, focus states, micro-animations
+  - Global animations: fadeIn, slideUp, slideDown, scaleIn, shimmer (skeleton)
+  - Stagger delays (stagger-1..6) for cascading animations
+  - Scrollbar styling, focus-visible, selection colors, print styles
+  - Skeleton loading components
+- **Güvenlik Düzeltmesi: service_role key client'tan kaldırıldı**
+  - `src/lib/supabaseAdmin.ts` silindi
+  - Admin auth artık normal Supabase Auth kullanıyor (email/şifre, user JWT)
+  - Admin yetkisi RLS politikalarıyla `admin_profiles` tablosu üzerinden kontrol ediliyor
+  - Tüm admin sayfaları/hook'lar `supabase` (anon key + user JWT) clientını kullanıyor
+  - Tarayıcı bundle'ında artık service_role key yok
+  - RLS politikaları güncellendi: anon policies JWT claims yerine assignment status kontrolü yapıyor
+- **Aşama A: Doğrulama - Vitest birim testleri TAMAMLANDI**
+  - `src/lib/scoring.test.ts`: 9 test (calculateScores, getStrengthsAndDevelopmentAreas, generateSummary)
+  - Tüm testler geçiyor (9/9 passed)
+  - Ters puanlı sorular, normalize 0-100, band eşleşme, kısmi tamamlanma test edildi
+  - getStrengthsAndDevelopmentAreas: güçlü yönler (>=66) azalan, gelişim alanları (<=33) artan sıralama
+- **Aşama A (devam): Uçtan uca akış testi TAMAMLANDI**
+  - `test-e2e.js`: 4 katılımcı test (2 envanter × 2 kullanıcı, multi-use assignment)
+  - Token ile envanter çekme → participant oluşturma → cevaplar → sonuçlar → SECURITY DEFINER fonksiyonla tamamlama
+  - Her iki assignment da `active` kaldı (is_single_use=false), aynı linkle tekrar katılım mümkün
+  - Test verileri (E2E Test User 1/2/3/4) sonrası temizlendi
+  - Migration `002_anon_participant_flow.sql`: anon RLS policies + SECURITY DEFINER `complete_participant_and_maybe_close_assignment` fonksiyonu
+  - Frontend `useParticipant.ts` artık RPC fonksiyonunu çağırıyor (direkt PATCH yerine)
+  - `npx supabase db reset` ile temiz doğrulama başarılı
+
+## Şu an
+- Aşama A (Doğrulama) %100 tamamlandı.
+- Güvenlik riski giderildi: service_role key client-side'dan tamamen kaldırıldı.
+- Birim testleri (9/9) ve uçtan uca entegrasyon testi (4 kullanıcı, 2 envanter) geçiyor.
+- **Hazır: Aşama B'ye (Admin Yönetim Ekranları) geçilebilir.**
+
+## Kaldı
+- **Aşama B: Admin Yönetim Ekranları**
+  - ✅ Şirketler CRUD (admin/companies)
+  - ✅ Envanterler CRUD (admin/inventories) - ölçek/soru/score_band görüntüleme inline
+  - CSV/Excel toplu içe aktarma (şirket, envanter, ölçek, soru, bant)
+  - Raporlar sayfası (admin/reports) - şirket bazlı özet, tamamlanma oranları, ortalama puanlar, grafikler
+
+## Bilinen sorunlar
+- Supabase Auth, Realtime, Storage servisleri durduruldu (gereksiz, hafifletmek için)
+- score_bands seed'te gen_random_uuid() kullanıldığı için tekrar çalıştırınca çiftlenir (ON CONFLICT DO NOTHING id ile çalışmaz, kabul edilebilir)
+- Tailwind v4 PostCSS plugin sorunlu, v3 kullanılıyor
+- Chunk boyutu 500KB+ (code-splitting ile iyileştirilebilir)
+- **GÜVENLİK DÜZELTİLDİ**: service_role key artık client bundle'ında yok. Admin yetkisi RLS ile yönetiliyor.
