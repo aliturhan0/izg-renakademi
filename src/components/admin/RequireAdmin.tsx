@@ -18,7 +18,7 @@ export function RequireAdmin() {
           .from('admin_profiles')
           .select('id')
           .eq('id', user.id)
-          .single();
+          .maybeSingle();
         setIsAdmin(!!data);
       } catch {
         setIsAdmin(false);
