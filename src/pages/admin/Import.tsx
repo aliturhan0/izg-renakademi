@@ -9,13 +9,13 @@ interface ImportRow {
   company_name?: string;
   inventory_title?: string;
   scale_name?: string;
-  scale_order?: number;
+  scale_order?: number | string | null | undefined;
   question_text?: string;
-  question_order?: number;
+  question_order?: number | string | null | undefined;
   question_type?: string;
   reverse_score?: string | boolean;
-  band_min?: number;
-  band_max?: number;
+  band_min?: number | string | null | undefined;
+  band_max?: number | string | null | undefined;
   band_label?: string;
   band_comment?: string;
 }
@@ -80,17 +80,17 @@ export function Import() {
         case 'scales':
           if (!row.inventory_title) errs.push(`Satır ${rowNum}: Envanter başlığı zorunlu`);
           if (!row.scale_name) errs.push(`Satır ${rowNum}: Ölçek adı zorunlu`);
-          if (row.scale_order === undefined || row.scale_order === '') errs.push(`Satır ${rowNum}: Ölçek sırası zorunlu`);
+          if (row.scale_order == null || row.scale_order === '') errs.push(`Satır ${rowNum}: Ölçek sırası zorunlu`);
           break;
         case 'questions':
           if (!row.scale_name) errs.push(`Satır ${rowNum}: Ölçek adı zorunlu`);
           if (!row.question_text) errs.push(`Satır ${rowNum}: Soru metni zorunlu`);
-          if (row.question_order === undefined || row.question_order === '') errs.push(`Satır ${rowNum}: Soru sırası zorunlu`);
+          if (row.question_order == null || row.question_order === '') errs.push(`Satır ${rowNum}: Soru sırası zorunlu`);
           break;
         case 'bands':
           if (!row.scale_name) errs.push(`Satır ${rowNum}: Ölçek adı zorunlu`);
-          if (row.band_min === undefined || row.band_min === '' || row.band_min === null) errs.push(`Satır ${rowNum}: Min puan zorunlu`);
-          if (row.band_max === undefined || row.band_max === '' || row.band_max === null) errs.push(`Satır ${rowNum}: Max puan zorunlu`);
+          if (row.band_min == null || row.band_min === '') errs.push(`Satır ${rowNum}: Min puan zorunlu`);
+          if (row.band_max == null || row.band_max === '') errs.push(`Satır ${rowNum}: Max puan zorunlu`);
           if (!row.band_label) errs.push(`Satır ${rowNum}: Bant etiketi zorunlu`);
           break;
         case 'full':
