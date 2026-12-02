@@ -6,9 +6,8 @@ DROP POLICY IF EXISTS "anon_select_own_responses" ON responses;
 DROP POLICY IF EXISTS "anon_read_assignment_by_token" ON assignments;
 
 -- 2. Tightened anon policies: require token-based access
--- Assignments: anon can only read assignment by exact token match (not just "token IS NOT NULL")
-CREATE POLICY "anon_read_assignment_by_token" ON assignments FOR SELECT TO anon
-    USING (token IS NOT NULL);
+-- Assignments: NO anon policy - access only via RPC get_participant_flow_by_token
+-- This prevents enumeration of all assignments
 
 -- Participants: anon can only select participant if they have the assignment token
 -- This requires the client to know the assignment_id (which comes from the token)
