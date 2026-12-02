@@ -11,7 +11,7 @@ export function Complete() {
   const { token } = useParams<{ token: string }>();
   const navigate = useNavigate();
   const { inventory, assignment, loading: invLoading, error: invError, getAllQuestions } = useInventory(token || '');
-  const { participant, responses, loading: partLoading, completeParticipant, saveResponsesAndComplete, saveResults, getResponse } = useParticipant(assignment?.id || null);
+  const { participant, responses, loading: partLoading, completeParticipant, saveResponsesAndComplete, saveResults } = useParticipant(assignment?.id || null);
 
   const [showResults, setShowResults] = useState(false);
   const [results, setResults] = useState<ReturnType<typeof calculateScores> | null>(null);
@@ -49,7 +49,7 @@ export function Complete() {
               created_at: new Date().toISOString(),
             }));
             setResults(calculatedResults);
-            setShowResults(data.show_results || inventory.show_results_default);
+            setShowResults(data.show_results || inventory?.show_results_default || false);
           }
           setCompletionDone(true);
         } catch (err) {

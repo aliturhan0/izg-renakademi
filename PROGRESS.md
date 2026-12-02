@@ -111,7 +111,13 @@
   - RPC token akışı: get_participant_flow_by_token, create_participant_with_token, save_responses_and_complete
   - curl kanıtı: anon tabloları okuyamaz, sadece RPC ile veri alabilir
   - admin_profiles anon erişimi REVOKE edildi
-- Build geçiyor, 9/9 test geçiyor, commit atıldı (5a100fa).
+  - 004_security_hardening.sql temizlendi: mükerrer policy'ler silindi, authenticated admin SELECT politikaları eklendi, admin_profiles authenticated_read_own_admin_profile politikası kalıcı eklendi
+  - save_responses_and_complete RPC atomik: responses + results + completed_at tek çağrıda
+  - useParticipant.ts: saveResponsesAndComplete hook eklendi
+  - Complete.tsx: yeni RPC akışı kullanıyor, getResponse kullanılmayan import kaldırıldı
+  - InfoForm.tsx: createParticipant token parametresi alıyor
+  - Question.tsx: hooks early return'lerden önce taşıyıldı (render hatası düzeltildi)
+- Build geçiyor, 9/9 vitest test geçiyor, E2E testleri (4 kullanıcı, 2 envanter) geçiyor, commit atıldı.
 
 ## Kaldı
 - **Aşama B: Admin Yönetim Ekranları**

@@ -1,7 +1,3 @@
-SELECT p.id, p.full_name, p.completed_at, a.token, i.title AS envanter, c.name AS sirket
-FROM public.participants p
-LEFT JOIN public.assignments a ON a.id = p.assignment_id
-LEFT JOIN public.inventories i ON i.id = a.inventory_id
-LEFT JOIN public.companies c ON c.id = a.company_id
-ORDER BY p.created_at DESC
-LIMIT 5;
+INSERT INTO public.admin_profiles (id, email)
+VALUES ('01823457-b309-4d7e-82bb-1e4dae7c7abc', 'admin@izgorenakademi.com')
+ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email;

@@ -1,4 +1,6 @@
 -- Security Hardening: RLS tightening + RPC token-based flow
+-- Ensures admin (authenticated with admin_profiles) can read all tables,
+-- anon can only access via token-gated RPC functions
 
 -- 1. Drop existing anon policies (from migration 002)
 DROP POLICY IF EXISTS anon_select_own_participant ON participants;
@@ -169,10 +171,77 @@ CREATE POLICY anon_select_own_results ON results
     )
   );
 
--- 3. Results: admin only (already correct, but ensure no anon access)
--- No anon policy for results - good.
+-- 3. Authenticated admin policies: admin can read/write all tables
+-- Requires admin_profiles row with id = auth.uid()
 
--- 4. RPC function: get participant flow data by token (SECURITY DEFINER)
+-- Companies
+DROP POLICY IF EXISTS admin_all_companies ON companies;
+CREATE POLICY admin_all_companies ON companies FOR ALL TO authenticated
+  USING (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()))
+  WITH CHECK (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()));
+
+-- Inventories
+DROP POLICY IF EXISTS admin_all_inventories ON inventories;
+CREATE POLICY admin_all_inventories ON inventories FOR ALL TO authenticated
+  USING (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()))
+  WITH CHECK (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()));
+
+-- Scales
+DROP POLICY IF EXISTS admin_all_scales ON scales;
+CREATE POLICY admin_all_scales ON scales FOR ALL TO authenticated
+  USING (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()))
+  WITH CHECK (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()));
+
+-- Questions
+DROP POLICY IF EXISTS admin_all_questions ON questions;
+CREATE POLICY admin_all_questions ON questions FOR ALL TO authenticated
+  USING (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()))
+  WITH CHECK (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()));
+
+-- Score Bands
+DROP POLICY IF EXISTS admin_all_score_bands ON score_bands;
+CREATE POLICY admin_all_score_bands ON score_bands FOR ALL TO authenticated
+  USING (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()))
+  WITH CHECK (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()));
+
+-- Assignments
+DROP POLICY IF EXISTS admin_all_assignments ON assignments;
+CREATE POLICY admin_all_assignments ON assignments FOR ALL TO authenticated
+  USING (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()))
+  WITH CHECK (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()));
+
+-- Participants
+DROP POLICY IF EXISTS admin_all_participants ON participants;
+CREATE POLICY admin_all_participants ON participants FOR ALL TO authenticated
+  USING (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()))
+  WITH CHECK (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()));
+
+-- Responses
+DROP POLICY IF EXISTS admin_all_responses ON responses;
+CREATE POLICY admin_all_responses ON responses FOR ALL TO authenticated
+  USING (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()))
+  WITH CHECK (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()));
+
+-- Results
+DROP POLICY IF EXISTS admin_all_results ON results;
+CREATE POLICY admin_all_results ON results FOR ALL TO authenticated
+  USING (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()))
+  WITH CHECK (EXISTS (SELECT 1 FROM admin_profiles WHERE id = auth.uid()));
+
+-- 4. Admin profiles: self read/update
+DROP POLICY IF EXISTS admin_self_profile ON admin_profiles;
+CREATE POLICY authenticated_read_own_admin_profile ON admin_profiles
+  FOR SELECT TO authenticated
+  USING (id = auth.uid());
+CREATE POLICY authenticated_update_own_admin_profile ON admin_profiles
+  FOR UPDATE TO authenticated
+  USING (id = auth.uid())
+  WITH CHECK (id = auth.uid());
+
+-- 5. Explicit deny for anon on admin_profiles
+REVOKE ALL ON admin_profiles FROM anon;
+
+-- 6. RPC function: get participant flow data by token (SECURITY DEFINER)
 -- This allows the frontend to fetch all needed data in one call without exposing individual tables
 CREATE OR REPLACE FUNCTION get_participant_flow_by_token(p_token TEXT)
 RETURNS JSONB
@@ -271,7 +340,7 @@ $$;
 -- Grant execute to anon
 GRANT EXECUTE ON FUNCTION get_participant_flow_by_token(TEXT) TO anon;
 
--- 5. RPC function: check participant exists for assignment (for single-use enforcement)
+-- 7. RPC function: check participant exists for assignment (for single-use enforcement)
 CREATE OR REPLACE FUNCTION check_participant_exists_for_assignment(p_assignment_id UUID)
 RETURNS BOOLEAN
 LANGUAGE plpgsql
@@ -290,7 +359,7 @@ $$;
 
 GRANT EXECUTE ON FUNCTION check_participant_exists_for_assignment(UUID) TO anon;
 
--- 6. RPC function: create participant with token validation
+-- 8. RPC function: create participant with token validation
 CREATE OR REPLACE FUNCTION create_participant_with_token(
     p_token TEXT,
     p_full_name TEXT,
@@ -361,7 +430,7 @@ $$;
 
 GRANT EXECUTE ON FUNCTION create_participant_with_token(TEXT, TEXT, TEXT, TEXT) TO anon;
 
--- 7. RPC function: save responses and complete participant
+-- 9. RPC function: save responses and complete participant
 -- Accept p_responses as TEXT (JSON string) to avoid PostgREST type conversion issues
 CREATE OR REPLACE FUNCTION save_responses_and_complete(
     p_participant_id UUID,
@@ -488,7 +557,3 @@ END;
 $$;
 
 GRANT EXECUTE ON FUNCTION save_responses_and_complete(UUID, TEXT) TO anon;
-
--- 8. Ensure admin_profiles can only be read by the user themselves (already have policy)
--- But add explicit deny for anon
-REVOKE ALL ON admin_profiles FROM anon;

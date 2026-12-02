@@ -231,6 +231,12 @@ src/
 - seed.sql typos fixed: 'amete'->'amaca', 'şüduyorum'->'şüphe duyuyorum'
 - Aşama C: Link Yönetimi - pasif/aktif, max_participants, expires_at, show_results (migration 003)
 - Aşama D: Rapor Kalitesi - @media print, printMode, no-print, boş/hata ekranları, chart resize
+- Aşama E: Güvenlik Sertleştirme - RequireAdmin rota koruması, anon RLS token-gated, 3 RPC fonksiyonu (get_participant_flow_by_token, create_participant_with_token, save_responses_and_complete)
+- Question.tsx hook order fix: all hooks before early returns (render error fixed)
+- useParticipant.ts: saveResponsesAndComplete hook for atomic RPC completion
+- Complete.tsx: uses save_responses_and_complete RPC for atomic responses+results+completion
+- InfoForm.tsx: createParticipant now passes token for RPC
+- 004_security_hardening.sql cleaned: duplicate policies removed, authenticated admin SELECT policies added, admin_profiles authenticated_read_own_admin_profile policy added, all SECURITY DEFINER functions have SET search_path = public
 
 ---
 *Proje local development ve production için güvenli hale getirildi. service_role key client-side'dan tamamen kaldırıldı.*
