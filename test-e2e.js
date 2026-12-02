@@ -116,87 +116,48 @@ function calculateScores(questions, responses, scales, scoreBands) {
 async function runParticipantFlow(participantName, token = 'sample-token-123') {
   console.log(`\n=== Participant Flow: ${participantName} (token: ${token}) ===`);
 
-  // 1. Fetch assignment by token
-  const assignments = await get(`/assignments?token=eq.${token}&select=*`);
-  if (!assignments.length) throw new Error(`Assignment not found for token: ${token}`);
-  const assignment = assignments[0];
+  // 1. Use new RPC to get all flow data by token
+  const flowData = await rpc('get_participant_flow_by_token', { p_token: token });
+  if (flowData.error) throw new Error(flowData.error);
+
+  const assignment = flowData.assignment;
+  const inventory = flowData.inventory;
+  const scales = flowData.scales;
+  const allQuestions = flowData.questions;
+  const allScoreBands = flowData.score_bands;
+
   console.log('Assignment:', assignment.id, '| inventory:', assignment.inventory_id, '| status:', assignment.status, '| is_single_use:', assignment.is_single_use);
 
-  // 2. Fetch inventory
-  const inventories = await get(`/inventories?id=eq.${assignment.inventory_id}&select=*`);
-  if (!inventories.length) throw new Error('Inventory not found');
-  const inventory = inventories[0];
-
-  // 3. Fetch scales
-  const scales = await get(`/scales?inventory_id=eq.${inventory.id}&select=*&order=order_index`);
-
-  // 4. Fetch questions
-  let allQuestions = [];
-  for (const s of scales) {
-    const qs = await get(`/questions?scale_id=eq.${s.id}&select=*&order=order_index`);
-    allQuestions.push(...qs);
-  }
-
-  // 5. Fetch score_bands
-  let allScoreBands = [];
-  for (const s of scales) {
-    const bands = await get(`/score_bands?scale_id=eq.${s.id}&select=*&order=min_score`);
-    allScoreBands.push(...bands);
-  }
-
-  // 6. Create participant
-  const participant = await post('/participants', {
-    assignment_id: assignment.id,
-    full_name: participantName,
-    position: 'Test Position',
-    department: 'Test Department',
-    consent_given: true
+  // 2. Create participant via new RPC
+  const participantResult = await rpc('create_participant_with_token', {
+    p_token: token,
+    p_full_name: participantName,
+    p_position: 'Test Position',
+    p_department: 'Test Department'
   });
-  const participantId = participant[0].id;
+  if (participantResult.error) throw new Error(participantResult.error);
+  const participantId = participantResult.participant.id;
   console.log('Participant created:', participantId);
 
-  // 7. Save 30 responses
-  const responses = [];
-  for (const q of allQuestions) {
-    await post('/responses', {
-      participant_id: participantId,
-      question_id: q.id,
-      value: 3
-    });
-    responses.push({ participant_id: participantId, question_id: q.id, value: 3 });
-  }
-  console.log('30 responses saved');
-
-  // 8. Calculate and save results (assignment still ACTIVE)
-  const calculatedResults = calculateScores(allQuestions, responses, scales, allScoreBands);
-  const resultsToInsert = calculatedResults.map(r => ({
-    participant_id: participantId,
-    scale_id: r.scale_id,
-    raw_score: r.raw_score,
-    normalized_score: r.normalized_score,
-    band_label: r.band_label,
-    band_comment: r.band_comment
-  }));
-  await post('/results', resultsToInsert);
-  console.log('Results saved (assignment still active)');
-
-  // 9. Call SECURITY DEFINER function to complete participant and maybe close assignment
-  await rpc('complete_participant_and_maybe_close_assignment', {
+  // 3. Save 30 responses and complete via new RPC (single call)
+  const responses = allQuestions.map(q => ({ question_id: q.id, value: 3 }));
+  const saveResult = await rpc('save_responses_and_complete', {
     p_participant_id: participantId,
-    p_assignment_id: assignment.id
+    p_responses: JSON.stringify(responses)
   });
-  console.log('Participant completed via SECURITY DEFINER function');
+  if (saveResult.error) throw new Error(saveResult.error);
+  console.log('Responses saved and participant completed via save_responses_and_complete');
 
-  // 10. Verify results
+  // 4. Verify results
   const results = await get(`/results?participant_id=eq.${participantId}&select=*`);
   console.log(`Results in DB: ${results.length} (expected: ${scales.length})`);
   if (results.length !== scales.length) throw new Error(`Expected ${scales.length} results, got ${results.length}`);
 
-  // 11. Verify responses
+  // 5. Verify responses
   const responsesDb = await get(`/responses?participant_id=eq.${participantId}&select=id`);
   console.log(`Responses in DB: ${responsesDb.length} (expected: ${allQuestions.length})`);
 
-  // 12. Verify assignment status (should still be ACTIVE since is_single_use = false)
+  // 6. Verify assignment status (should still be ACTIVE since is_single_use = false)
   const updatedAssignments = await get('/assignments?id=eq.' + assignment.id + '&select=status,is_single_use');
   console.log(`Assignment status: ${updatedAssignments[0]?.status}, is_single_use: ${updatedAssignments[0]?.is_single_use}`);
   if (updatedAssignments[0]?.status !== 'active') {

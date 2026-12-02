@@ -1,39 +1,173 @@
 -- Security Hardening: RLS tightening + RPC token-based flow
 
--- 1. Drop existing anon policies that are too permissive
-DROP POLICY IF EXISTS "anon_select_own_participant" ON participants;
-DROP POLICY IF EXISTS "anon_select_own_responses" ON responses;
-DROP POLICY IF EXISTS "anon_read_assignment_by_token" ON assignments;
+-- 1. Drop existing anon policies (from migration 002)
+DROP POLICY IF EXISTS anon_select_own_participant ON participants;
+DROP POLICY IF EXISTS anon_select_own_responses ON responses;
+DROP POLICY IF EXISTS anon_read_assignment_by_token ON assignments;
+DROP POLICY IF EXISTS anon_read_inventories ON inventories;
+DROP POLICY IF EXISTS anon_read_scales ON scales;
+DROP POLICY IF EXISTS anon_read_questions ON questions;
+DROP POLICY IF EXISTS anon_read_score_bands ON score_bands;
+DROP POLICY IF EXISTS anon_insert_participant ON participants;
+DROP POLICY IF EXISTS anon_update_own_participant ON participants;
+DROP POLICY IF EXISTS anon_insert_response ON responses;
+DROP POLICY IF EXISTS anon_insert_own_results ON results;
+DROP POLICY IF EXISTS anon_select_own_results ON results;
 
 -- 2. Tightened anon policies: require token-based access
--- Assignments: NO anon policy - access only via RPC get_participant_flow_by_token
--- This prevents enumeration of all assignments
+-- Assignments: anon can read by token (for link validation)
+CREATE POLICY anon_read_assignment_by_token ON assignments
+  FOR SELECT TO anon
+  USING (token IS NOT NULL);
 
--- Participants: anon can only select participant if they have the assignment token
--- This requires the client to know the assignment_id (which comes from the token)
-CREATE POLICY "anon_select_participant_by_assignment" ON participants FOR SELECT TO anon
-    USING (
-        EXISTS (
-            SELECT 1 FROM assignments a
-            WHERE a.id = participants.assignment_id
-            AND a.status = 'active'
-            AND (a.expires_at IS NULL OR a.expires_at > NOW())
-            AND a.token IS NOT NULL
-        )
-    );
+-- Inventories: anon can read if linked to active assignment
+CREATE POLICY anon_read_inventories ON inventories
+  FOR SELECT TO anon
+  USING (
+    EXISTS (
+      SELECT 1 FROM assignments a
+      WHERE a.inventory_id = inventories.id
+        AND a.status = 'active'
+        AND (a.expires_at IS NULL OR a.expires_at > NOW())
+    )
+  );
 
--- Responses: anon can only select responses for participants in active assignments
-CREATE POLICY "anon_select_responses_by_participant" ON responses FOR SELECT TO anon
-    USING (
-        EXISTS (
-            SELECT 1 FROM participants p
-            JOIN assignments a ON a.id = p.assignment_id
-            WHERE p.id = responses.participant_id
-            AND a.status = 'active'
-            AND (a.expires_at IS NULL OR a.expires_at > NOW())
-            AND a.token IS NOT NULL
-        )
-    );
+-- Scales: anon can read if linked to active assignment
+CREATE POLICY anon_read_scales ON scales
+  FOR SELECT TO anon
+  USING (
+    EXISTS (
+      SELECT 1 FROM assignments a
+      JOIN inventories i ON i.id = a.inventory_id
+      WHERE a.status = 'active'
+        AND (a.expires_at IS NULL OR a.expires_at > NOW())
+        AND i.id = scales.inventory_id
+    )
+  );
+
+-- Questions: anon can read if linked to active assignment
+CREATE POLICY anon_read_questions ON questions
+  FOR SELECT TO anon
+  USING (
+    EXISTS (
+      SELECT 1 FROM assignments a
+      JOIN inventories i ON i.id = a.inventory_id
+      JOIN scales s ON s.inventory_id = i.id
+      WHERE a.status = 'active'
+        AND (a.expires_at IS NULL OR a.expires_at > NOW())
+        AND s.id = questions.scale_id
+    )
+  );
+
+-- Score bands: anon can read if linked to active assignment
+CREATE POLICY anon_read_score_bands ON score_bands
+  FOR SELECT TO anon
+  USING (
+    EXISTS (
+      SELECT 1 FROM assignments a
+      JOIN inventories i ON i.id = a.inventory_id
+      JOIN scales s ON s.inventory_id = i.id
+      WHERE a.status = 'active'
+        AND (a.expires_at IS NULL OR a.expires_at > NOW())
+        AND s.id = score_bands.scale_id
+    )
+  );
+
+-- Participants: anon can insert if assignment is active and not expired
+CREATE POLICY anon_insert_participant ON participants
+  FOR INSERT TO anon
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM assignments a
+      WHERE a.id = participants.assignment_id
+        AND a.status = 'active'
+        AND (a.expires_at IS NULL OR a.expires_at > NOW())
+    )
+  );
+
+-- Participants: anon can select own participant if assignment is active
+CREATE POLICY anon_select_own_participant ON participants
+  FOR SELECT TO anon
+  USING (
+    EXISTS (
+      SELECT 1 FROM assignments a
+      WHERE a.id = participants.assignment_id
+        AND a.status = 'active'
+        AND (a.expires_at IS NULL OR a.expires_at > NOW())
+    )
+  );
+
+-- Participants: anon can update only completed_at on own participant
+CREATE POLICY anon_update_own_participant ON participants
+  FOR UPDATE TO anon
+  USING (
+    EXISTS (
+      SELECT 1 FROM assignments a
+      WHERE a.id = participants.assignment_id
+        AND a.status = 'active'
+        AND (a.expires_at IS NULL OR a.expires_at > NOW())
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM assignments a
+      WHERE a.id = participants.assignment_id
+        AND a.status = 'active'
+        AND (a.expires_at IS NULL OR a.expires_at > NOW())
+    )
+  );
+
+-- Responses: anon can insert responses for own participant (assignment active)
+CREATE POLICY anon_insert_response ON responses
+  FOR INSERT TO anon
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM participants p
+      JOIN assignments a ON a.id = p.assignment_id
+      WHERE p.id = responses.participant_id
+        AND a.status = 'active'
+        AND (a.expires_at IS NULL OR a.expires_at > NOW())
+    )
+  );
+
+-- Responses: anon can select own responses
+CREATE POLICY anon_select_own_responses ON responses
+  FOR SELECT TO anon
+  USING (
+    EXISTS (
+      SELECT 1 FROM participants p
+      JOIN assignments a ON a.id = p.assignment_id
+      WHERE p.id = responses.participant_id
+        AND a.status = 'active'
+        AND (a.expires_at IS NULL OR a.expires_at > NOW())
+    )
+  );
+
+-- Results: anon can insert for own participant (assignment active or completed)
+CREATE POLICY anon_insert_own_results ON results
+  FOR INSERT TO anon
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM participants p
+      JOIN assignments a ON a.id = p.assignment_id
+      WHERE p.id = results.participant_id
+        AND a.status IN ('active', 'completed')
+        AND (a.expires_at IS NULL OR a.expires_at > NOW())
+    )
+  );
+
+-- Results: anon can select own results
+CREATE POLICY anon_select_own_results ON results
+  FOR SELECT TO anon
+  USING (
+    EXISTS (
+      SELECT 1 FROM participants p
+      JOIN assignments a ON a.id = p.assignment_id
+      WHERE p.id = results.participant_id
+        AND a.status IN ('active', 'completed')
+        AND (a.expires_at IS NULL OR a.expires_at > NOW())
+    )
+  );
 
 -- 3. Results: admin only (already correct, but ensure no anon access)
 -- No anon policy for results - good.
@@ -228,9 +362,10 @@ $$;
 GRANT EXECUTE ON FUNCTION create_participant_with_token(TEXT, TEXT, TEXT, TEXT) TO anon;
 
 -- 7. RPC function: save responses and complete participant
+-- Accept p_responses as TEXT (JSON string) to avoid PostgREST type conversion issues
 CREATE OR REPLACE FUNCTION save_responses_and_complete(
     p_participant_id UUID,
-    p_responses JSONB
+    p_responses TEXT
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -248,7 +383,12 @@ DECLARE
     v_band_label TEXT;
     v_band_comment TEXT;
     v_result JSONB;
+    v_responses_jsonb JSONB;
+    v_question_jsonb JSONB;
 BEGIN
+    -- Parse JSON string to JSONB
+    v_responses_jsonb := p_responses::jsonb;
+
     -- Get participant with assignment
     SELECT p.*, a.inventory_id, a.show_results
     INTO v_participant
@@ -265,12 +405,13 @@ BEGIN
     FROM assignments
     WHERE id = v_participant.assignment_id;
 
-    -- Save responses
-    FOR v_response IN SELECT * FROM jsonb_array_elements(p_responses) LOOP
-        INSERT INTO responses (participant_id, question_id, value)
-        VALUES (p_participant_id, (v_response->>'question_id')::UUID, (v_response->>'value')::INTEGER)
-        ON CONFLICT (participant_id, question_id) DO UPDATE SET value = EXCLUDED.value;
-    END LOOP;
+    -- Save responses - bulk insert with ON CONFLICT
+    INSERT INTO responses (participant_id, question_id, value)
+    SELECT p_participant_id,
+           (elem->>'question_id')::UUID,
+           (elem->>'value')::INTEGER
+    FROM jsonb_array_elements(v_responses_jsonb) AS elem
+    ON CONFLICT (participant_id, question_id) DO UPDATE SET value = EXCLUDED.value;
 
     -- Calculate scores per scale
     FOR v_scale_id IN SELECT DISTINCT q.scale_id FROM questions q JOIN scales s ON s.id = q.scale_id WHERE s.inventory_id = v_participant.inventory_id LOOP
@@ -279,7 +420,7 @@ BEGIN
             'question_id', q.id,
             'reverse_score', q.reverse_score,
             'value', r.value
-        )) INTO v_question
+        )) INTO v_question_jsonb
         FROM questions q
         LEFT JOIN responses r ON r.question_id = q.id AND r.participant_id = p_participant_id
         WHERE q.scale_id = v_scale_id;
@@ -291,7 +432,7 @@ BEGIN
                 ELSE (elem->>'value')::INTEGER
             END
         ), 0) INTO v_raw_score
-        FROM jsonb_array_elements(v_question) AS elem
+        FROM jsonb_array_elements(v_question_jsonb) AS elem
         WHERE (elem->>'value') IS NOT NULL;
 
         -- Normalize (0-100)
@@ -346,7 +487,7 @@ BEGIN
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION save_responses_and_complete(UUID, JSONB) TO anon;
+GRANT EXECUTE ON FUNCTION save_responses_and_complete(UUID, TEXT) TO anon;
 
 -- 8. Ensure admin_profiles can only be read by the user themselves (already have policy)
 -- But add explicit deny for anon

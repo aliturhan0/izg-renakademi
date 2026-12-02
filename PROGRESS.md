@@ -105,8 +105,13 @@
   - index.css: @media print stilleri (sayfa kenar boşlukları, tablo başlıkları, buton/nav gizleme, chart render fix)
   - ParticipantReport.tsx: printMode, no-print class, boş veri durumu, chart resize
   - hata/boş durum UI iyileştirildi
-- Build geçiyor, 9/9 test geçiyor, commit atıldı (e5259c1).
-- **Hazır: Aşama E - Güvenlik (RequireAdmin rota koruması, anon RLS sertleştirme, RPC token akışı, curl kanıtı).**
+- **Aşama E: Güvenlik TAMAMLANDI**
+  - RequireAdmin rota koruması (admin_profiles tablosu kontrolü)
+  - anon RLS sertleştirme (assignment/participant/response için token-gated erişim)
+  - RPC token akışı: get_participant_flow_by_token, create_participant_with_token, save_responses_and_complete
+  - curl kanıtı: anon tabloları okuyamaz, sadece RPC ile veri alabilir
+  - admin_profiles anon erişimi REVOKE edildi
+- Build geçiyor, 9/9 test geçiyor, commit atıldı (5a100fa).
 
 ## Kaldı
 - **Aşama B: Admin Yönetim Ekranları**

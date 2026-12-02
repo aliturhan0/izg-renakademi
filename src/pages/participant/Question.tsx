@@ -24,6 +24,43 @@ export function Question() {
 
   const [autoSaveTimer, setAutoSaveTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
 
+  const handleAnswer = useCallback((value: number) => {
+    if (!question) return;
+    saveResponse(question.id, value);
+
+    if (autoSaveTimer) clearTimeout(autoSaveTimer);
+    setAutoSaveTimer(setTimeout(() => {
+      // Auto-save to Supabase happens in saveResponse
+    }, 500));
+  }, [question, saveResponse, autoSaveTimer]);
+
+  const handlePrev = () => {
+    if (questionIndex > 0) {
+      navigate(`/t/${token}/q/${questionIndex - 1}`);
+    }
+  };
+
+  const handleNext = () => {
+    if (!currentValue) return;
+    if (isLast) {
+      navigate(`/t/${token}/done`);
+    } else {
+      navigate(`/t/${token}/q/${questionIndex + 1}`);
+    }
+  };
+
+  const handleComplete = async () => {
+    if (!currentValue) return;
+    await completeParticipant();
+    navigate(`/t/${token}/done`);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (autoSaveTimer) clearTimeout(autoSaveTimer);
+    };
+  }, [autoSaveTimer]);
+
   if (invLoading || partLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
@@ -64,43 +101,6 @@ export function Question() {
       </div>
     );
   }
-
-  const handleAnswer = useCallback((value: number) => {
-    if (!question) return;
-    saveResponse(question.id, value);
-
-    if (autoSaveTimer) clearTimeout(autoSaveTimer);
-    setAutoSaveTimer(setTimeout(() => {
-      // Auto-save to Supabase happens in saveResponse
-    }, 500));
-  }, [question, saveResponse, autoSaveTimer]);
-
-  const handlePrev = () => {
-    if (questionIndex > 0) {
-      navigate(`/t/${token}/q/${questionIndex - 1}`);
-    }
-  };
-
-  const handleNext = () => {
-    if (!currentValue) return;
-    if (isLast) {
-      navigate(`/t/${token}/done`);
-    } else {
-      navigate(`/t/${token}/q/${questionIndex + 1}`);
-    }
-  };
-
-  const handleComplete = async () => {
-    if (!currentValue) return;
-    await completeParticipant();
-    navigate(`/t/${token}/done`);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (autoSaveTimer) clearTimeout(autoSaveTimer);
-    };
-  }, [autoSaveTimer]);
 
   return (
     <div className="min-h-screen bg-background py-8 px-4">
