@@ -130,7 +130,7 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO questions (id, scale_id, text, type, reverse_score, order_index) VALUES
 ('88888888-8888-8888-8888-888888888801', '77777777-7777-7777-7777-777777777771', 'Gelecek için ilham verici bir vizyon çizerim', 'likert', FALSE, 1),
 ('88888888-8888-8888-8888-888888888802', '77777777-7777-7777-7777-777777777771', 'Günlük işler beni uzun vadeli hedeflerden uzaklaştırır', 'likert', TRUE, 2),
-('88888888-8888-8888-8888-888888888803', '77777777-7777-7777-7777-777777777771', 'Takımımı ortak bir amete doğru yönlendiririm', 'likert', FALSE, 3),
+('88888888-8888-8888-8888-888888888803', '77777777-7777-7777-7777-777777777771', 'Takımımı ortak bir amaca doğru yönlendiririm', 'likert', FALSE, 3),
 ('88888888-8888-8888-8888-888888888804', '77777777-7777-7777-7777-777777777771', 'Değişimden ziyade statükoyu korumayı tercih ederim', 'likert', TRUE, 4),
 ('88888888-8888-8888-8888-888888888805', '77777777-7777-7777-7777-777777777771', 'Yeni fırsatları erken fark ederim', 'likert', FALSE, 5),
 ('88888888-8888-8888-8888-888888888806', '77777777-7777-7777-7777-777777777771', 'Risk almak beni rahatsız eder', 'likert', TRUE, 6)
@@ -153,7 +153,7 @@ INSERT INTO questions (id, scale_id, text, type, reverse_score, order_index) VAL
 ('88888888-8888-8888-8888-888888888815', '77777777-7777-7777-7777-777777777773', 'Alternatifleri sistematik değerlendiririm', 'likert', FALSE, 15),
 ('88888888-8888-8888-8888-888888888816', '77777777-7777-7777-7777-777777777773', 'Hatalarımından ders alırım', 'likert', FALSE, 16),
 ('88888888-8888-8888-8888-888888888817', '77777777-7777-7777-7777-777777777773', 'Belirsizlik ortamında rahatım', 'likert', FALSE, 17),
-('88888888-8888-8888-8888-888888888818', '77777777-7777-7777-7777-777777777773', 'Kendimden şüduyorum', 'likert', TRUE, 18)
+('88888888-8888-8888-8888-888888888818', '77777777-7777-7777-7777-777777777773', 'Kendimden şüphe duyuyorum', 'likert', TRUE, 18)
 ON CONFLICT (id) DO NOTHING;
 
 -- Score Bands for Inventory 2 (raw score ranges: 6-30 per scale)

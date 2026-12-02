@@ -91,7 +91,9 @@
 - Aşama A (Doğrulama) %100 tamamlandı.
 - Güvenlik riski giderildi: service_role key client-side'dan tamamen kaldırıldı.
 - Birim testleri (9/9) ve uçtan uca entegrasyon testi (4 kullanıcı, 2 envanter) geçiyor.
-- **Hazır: Aşama B'ye (Admin Yönetim Ekranları) geçilebilir.**
+- Import.tsx 4 build hatası düzeltildi (ImportRow tip güncellendi, doğrulama temizlendi).
+- Build geçiyor, 9/9 test geçiyor, commit atıldı (6e9e2ae).
+- **Hazır: Aşama B (devam) - Import sayfasını çalışır hale getir.**
 
 ## Kaldı
 - **Aşama B: Admin Yönetim Ekranları**

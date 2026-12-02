@@ -13,6 +13,7 @@ import { ExportPage } from './pages/admin/Export';
 import { Companies } from './pages/admin/Companies';
 import { Inventories } from './pages/admin/Inventories';
 import { Import } from './pages/admin/Import';
+import { Reports } from './pages/admin/Reports';
 
 function App() {
   return (
@@ -33,7 +34,7 @@ function App() {
           <Route path="/admin/inventories" element={<Inventories />} />
           <Route path="/admin/companies" element={<Companies />} />
           <Route path="/admin/import" element={<Import />} />
-          <Route path="/admin/reports" element={<div className="min-h-screen flex items-center justify-center bg-background p-4"><div className="text-center"><h1 className="text-2xl font-bold mb-2">Raporlar</h1><p className="text-gray-600 dark:text-gray-400">Yakında eklenecek</p></div></div>} />
+          <Route path="/admin/reports" element={<Reports />} />
           <Route path="/admin/export" element={<ExportPage />} />
         </Route>
 
