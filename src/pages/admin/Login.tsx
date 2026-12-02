@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -11,9 +11,12 @@ export function AdminLogin() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  if (user) {
-    return <Navigate to="/admin" replace />;
-  }
+  // Redirect after auth is fully loaded and user exists
+  useEffect(() => {
+    if (!authLoading && user) {
+      window.location.href = '/admin';
+    }
+  }, [authLoading, user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,6 +29,14 @@ export function AdminLogin() {
     }
     setLoading(false);
   };
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center py-12 px-4">
+        <div className="animate-pulse-soft text-primary text-xl">Yükleniyor...</div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center py-12 px-4">
@@ -81,5 +92,3 @@ export function AdminLogin() {
     </div>
   );
 }
-
-import { Navigate } from 'react-router-dom';

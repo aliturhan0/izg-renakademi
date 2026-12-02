@@ -10,7 +10,7 @@ export function RequireAdmin() {
 
   useEffect(() => {
     const checkAdmin = async () => {
-      if (!user) {
+      if (!user?.id) {
         setIsAdmin(false);
         setLoading(false);
         return;
@@ -29,7 +29,7 @@ export function RequireAdmin() {
       }
     };
     checkAdmin();
-  }, [user]);
+  }, [user?.id]);
 
   if (authLoading || loading) {
     return (

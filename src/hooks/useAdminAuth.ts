@@ -12,28 +12,15 @@ export function useAdminAuth() {
     let mounted = true;
 
     const initAuth = async () => {
-      // First check localStorage for immediate UI
-      const stored = localStorage.getItem('izgoren_admin');
-      if (stored) {
-        try {
-          const parsed = JSON.parse(stored);
-          setUser(parsed);
-        } catch {
-          localStorage.removeItem('izgoren_admin');
-        }
-      }
-
-      // Then restore actual Supabase session
+      // Restore actual Supabase session ONLY - no localStorage cache
       const { data: { session } } = await supabase.auth.getSession();
 
       if (mounted) {
         if (session?.user) {
           const adminUser = { id: session.user.id, email: session.user.email || '' };
           setUser(adminUser);
-          localStorage.setItem('izgoren_admin', JSON.stringify(adminUser));
         } else {
           setUser(null);
-          localStorage.removeItem('izgoren_admin');
         }
         setLoading(false);
       }
@@ -47,10 +34,8 @@ export function useAdminAuth() {
         if (session?.user) {
           const adminUser = { id: session.user.id, email: session.user.email || '' };
           setUser(adminUser);
-          localStorage.setItem('izgoren_admin', JSON.stringify(adminUser));
         } else {
           setUser(null);
-          localStorage.removeItem('izgoren_admin');
         }
         setLoading(false);
       }
@@ -75,7 +60,6 @@ export function useAdminAuth() {
       if (data.user) {
         const adminUser = { id: data.user.id, email: data.user.email || '' };
         setUser(adminUser);
-        localStorage.setItem('izgoren_admin', JSON.stringify(adminUser));
         navigate('/admin');
         return { success: true };
       }
@@ -90,7 +74,6 @@ export function useAdminAuth() {
   const logout = useCallback(async () => {
     await supabase.auth.signOut();
     setUser(null);
-    localStorage.removeItem('izgoren_admin');
     navigate('/admin/login');
   }, [navigate]);
 
