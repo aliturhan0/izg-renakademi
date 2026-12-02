@@ -54,6 +54,7 @@
 - Participants: Arama, filtre (şirket, envanter, durum, tarih), sayfalama (20/sayfa)
 - **Companies CRUD**: Ekle, düzenle, sil, listeleme (admin/companies)
 - **Inventories CRUD**: Ekle, düzenle, sil, listeleme + ölçek/soru/score_band detay görüntüleme (admin/inventories)
+- **Raporlar (admin/reports)**: Şirket/envanter filtre, özet kartlar (toplam, tamamlayan, ort. tamamlanma %, envanter sayısı), tamamlanma oranı çubuk grafiği, ölçek ortalamaları (0-100) çubuk grafiği, detaylı tablo
 
 ### Aşama 5: Bireysel Rapor
 - BarChart: Ölçek puanları (0-100, dikey)
@@ -151,7 +152,10 @@ npm run preview
 ### 2. score_bands Seed Duplicate
 `gen_random_uuid()` kullanıldığı için seed tekrar çalıştırınca çiftlenir. `ON CONFLICT DO NOTHING` id ile çalışmaz. Acceptable.
 
-### 3. Chunk Boyutu >500KB
+### 3. seed.sql Yazım Hataları Düzeltildi
+'amete' -> 'amaca' (Liderlik envanteri, soru 3), 'şüduyorum' -> 'şüphe duyuyorum' (Liderlik envanteri, soru 18). `npx supabase db reset` ile doğrulandı.
+
+### 4. Chunk Boyutu >500KB
 Code-splitting (dynamic import) ile iyileştirilebilir. Şu an tüm admin sayfaları tek chunk'ta.
 
 ### 4. Tailwind v4 Uyumsuzluk
@@ -186,7 +190,7 @@ src/
 │   └── scoring.ts
 ├── pages/
 │   ├── participant/ (Welcome, InfoForm, Question, Complete)
-│   └── admin/ (Login, Dashboard, Participants, ParticipantReport, LinkGenerator, Export)
+│   └── admin/ (Login, Dashboard, Participants, ParticipantReport, LinkGenerator, Export, Import, Reports, Companies, Inventories)
 ├── types/index.ts
 ├── App.tsx
 ├── main.tsx
@@ -205,6 +209,9 @@ src/
 - Security Fix: service_role key removed from client, RLS-based admin auth
 - Aşama A: Vitest unit tests (9/9) + E2E integration test (4 users, 2 inventories, multi-use link)
 - Aşama B (kısmi): Companies CRUD + Inventories CRUD
+- Import.tsx build fix: type errors resolved (ImportRow interface updated)
+- Reports page: /admin/reports with charts, summary cards, detailed table
+- seed.sql typos fixed: 'amete'->'amaca', 'şüduyorum'->'şüphe duyuyorum'
 
 ---
 *Proje local development ve production için güvenli hale getirildi. service_role key client-side'dan tamamen kaldırıldı.*

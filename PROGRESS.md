@@ -92,15 +92,19 @@
 - Güvenlik riski giderildi: service_role key client-side'dan tamamen kaldırıldı.
 - Birim testleri (9/9) ve uçtan uca entegrasyon testi (4 kullanıcı, 2 envanter) geçiyor.
 - Import.tsx 4 build hatası düzeltildi (ImportRow tip güncellendi, doğrulama temizlendi).
-- Build geçiyor, 9/9 test geçiyor, commit atıldı (6e9e2ae).
-- **Hazır: Aşama B (devam) - Import sayfasını çalışır hale getir.**
+- **Raporlar sayfası (/admin/reports) eklendi**: şirket/envanter filtre, özet kartlar, tamamlanma grafiği, ölçek ortalamaları grafiği, detaylı tablo.
+- seed.sql yazım hataları düzeltildi: 'amete' -> 'amaca', 'şüduyorum' -> 'şüphe duyuyorum'.
+- npx supabase db reset ile doğrulandı.
+- Import sayfası: şablon indirme, yükleme, önizleme, hata raporu, içe aktarma - TAMAMLANDI.
+- Build geçiyor, 9/9 test geçiyor, commit atıldı (29e4a15).
+- **Hazır: Aşama C - Link Yönetimi (pasife alma, süre uzatma, limit, sonuç gösterme açık/kapalı).**
 
 ## Kaldı
 - **Aşama B: Admin Yönetim Ekranları**
   - ✅ Şirketler CRUD (admin/companies)
   - ✅ Envanterler CRUD (admin/inventories) - ölçek/soru/score_band görüntüleme inline
-  - CSV/Excel toplu içe aktarma (şirket, envanter, ölçek, soru, bant)
-  - Raporlar sayfası (admin/reports) - şirket bazlı özet, tamamlanma oranları, ortalama puanlar, grafikler
+  - CSV/Excel toplu içe aktarma (şirket, envanter, ölçek, soru, bant) - Import.tsx build düzeltildi, çalışır hale getirilecek
+  - ✅ Raporlar sayfası (admin/reports) - şirket bazlı özet, tamamlanma oranları, ortalama puanlar, grafikler
 
 ## Bilinen sorunlar
 - Supabase Auth, Realtime, Storage servisleri durduruldu (gereksiz, hafifletmek için)

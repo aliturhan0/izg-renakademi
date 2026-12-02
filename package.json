@@ -12,6 +12,7 @@
   "dependencies": {
     "@react-pdf/renderer": "^4.9.2",
     "@supabase/supabase-js": "^2.120.0",
+    "date-fns": "^4.4.0",
     "nanoid": "^6.0.2",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",

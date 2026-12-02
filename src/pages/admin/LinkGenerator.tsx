@@ -4,6 +4,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import { Card, CardContent, CardTitle } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { format } from 'date-fns';
+import { tr } from 'date-fns/locale';
 
 interface Company {
   id: string;
@@ -271,8 +273,18 @@ function ExistingAssignments() {
     status: string;
     expires_at: string | null;
     created_at: string;
+    max_participants: number | null;
+    show_results: boolean;
   }>>([]);
   const [loading, setLoading] = useState(true);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editData, setEditData] = useState<{ max_participants: string; expires_at: string; show_results: boolean }>({
+    max_participants: '',
+    expires_at: '',
+    show_results: false,
+  });
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
     fetchAssignments();
@@ -288,6 +300,8 @@ function ExistingAssignments() {
           status,
           expires_at,
           created_at,
+          max_participants,
+          show_results,
           inventories:title,
           companies:name
         `)
@@ -303,6 +317,8 @@ function ExistingAssignments() {
           status: a.status,
           expires_at: a.expires_at,
           created_at: a.created_at,
+          max_participants: a.max_participants,
+          show_results: a.show_results,
         })));
       }
     } catch (err) {
@@ -310,6 +326,69 @@ function ExistingAssignments() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleToggleStatus = async (assignmentId: string, currentStatus: string) => {
+    const newStatus = currentStatus === 'active' ? 'expired' : 'active';
+    try {
+      const { error } = await supabase
+        .from('assignments')
+        .update({ status: newStatus })
+        .eq('id', assignmentId);
+      if (error) throw error;
+      setMessage({ type: 'success', text: `Link ${newStatus === 'active' ? 'aktif' : 'pasif'} edildi` });
+      fetchAssignments();
+    } catch (err) {
+      setMessage({ type: 'error', text: err instanceof Error ? err.message : 'Durum değiştirme hatası' });
+    }
+  };
+
+  const handleStartEdit = (a: typeof assignments[0]) => {
+    setEditingId(a.id);
+    setEditData({
+      max_participants: a.max_participants?.toString() || '',
+      expires_at: a.expires_at ? a.expires_at.slice(0, 16) : '',
+      show_results: a.show_results,
+    });
+  };
+
+  const handleCancelEdit = () => {
+    setEditingId(null);
+    setEditData({ max_participants: '', expires_at: '', show_results: false });
+  };
+
+  const handleSaveEdit = async (assignmentId: string) => {
+    setSavingId(assignmentId);
+    try {
+      const updates: Record<string, any> = {};
+      if (editData.max_participants !== '') {
+        updates.max_participants = editData.max_participants ? parseInt(editData.max_participants, 10) : null;
+      }
+      if (editData.expires_at !== '') {
+        updates.expires_at = editData.expires_at ? new Date(editData.expires_at).toISOString() : null;
+      }
+      updates.show_results = editData.show_results;
+
+      const { error } = await supabase
+        .from('assignments')
+        .update(updates)
+        .eq('id', assignmentId);
+      if (error) throw error;
+      setMessage({ type: 'success', text: 'Ayarlar kaydedildi' });
+      handleCancelEdit();
+      fetchAssignments();
+    } catch (err) {
+      setMessage({ type: 'error', text: err instanceof Error ? err.message : 'Kaydetme hatası' });
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const copyLink = (token: string) => {
+    const link = `${window.location.origin}/t/${token}`;
+    navigator.clipboard.writeText(link);
+    setMessage({ type: 'success', text: 'Link kopyalandı!' });
+    setTimeout(() => setMessage(null), 2000);
   };
 
   if (loading) {
@@ -322,6 +401,15 @@ function ExistingAssignments() {
 
   return (
     <div className="overflow-x-auto">
+      {message && (
+        <div className={`mb-4 p-3 rounded-xl text-sm ${
+          message.type === 'success'
+            ? 'bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-300'
+            : 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'
+        }`}>
+          {message.text}
+        </div>
+      )}
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-gray-500 dark:text-gray-400 border-b border-border dark:border-border-dark">
@@ -329,6 +417,8 @@ function ExistingAssignments() {
             <th className="p-4 font-medium">Şirket</th>
             <th className="p-4 font-medium">Token</th>
             <th className="p-4 font-medium">Durum</th>
+            <th className="p-4 font-medium">Katılımcı Limiti</th>
+            <th className="p-4 font-medium">Sonuç Göster</th>
             <th className="p-4 font-medium">Sona Erme</th>
             <th className="p-4 font-medium">Oluşturma</th>
             <th className="p-4 font-medium">İşlemler</th>
@@ -349,22 +439,80 @@ function ExistingAssignments() {
                   {a.status === 'active' ? 'Aktif' : a.status === 'completed' ? 'Tamamlandı' : 'Süresi Doldu'}
                 </span>
               </td>
-              <td className="p-4 text-gray-500 dark:text-gray-400">
-                {a.expires_at ? new Date(a.expires_at).toLocaleDateString('tr-TR') : 'Sınırsız'}
+              <td className="p-4 text-center text-gray-600 dark:text-gray-400">
+                {a.max_participants ? a.max_participants : 'Sınırsız'}
+              </td>
+              <td className="p-4 text-center">
+                <label className="inline-flex items-center">
+                  <input
+                    type="checkbox"
+                    checked={a.show_results}
+                    disabled={editingId === a.id}
+                    className="w-4 h-4 text-primary border-border-dark rounded focus:ring-primary"
+                    onChange={(e) => {
+                      if (editingId !== a.id) {
+                        setEditingId(a.id);
+                        setEditData(prev => ({ ...prev, show_results: e.target.checked }));
+                        handleSaveEdit(a.id);
+                      }
+                    }}
+                  />
+                </label>
               </td>
               <td className="p-4 text-gray-500 dark:text-gray-400">
-                {new Date(a.created_at).toLocaleDateString('tr-TR')}
+                {a.expires_at ? format(new Date(a.expires_at), 'dd MMM yyyy HH:mm', { locale: tr }) : 'Sınırsız'}
+              </td>
+              <td className="p-4 text-gray-500 dark:text-gray-400">
+                {format(new Date(a.created_at), 'dd MMM yyyy HH:mm', { locale: tr })}
               </td>
               <td className="p-4">
-                <button
-                  onClick={() => {
-                    const link = `${window.location.origin}/t/${a.token}`;
-                    navigator.clipboard.writeText(link);
-                  }}
-                  className="text-primary hover:underline text-sm font-medium mr-3"
-                >
-                  Linki Kopyala
-                </button>
+                {editingId === a.id ? (
+                  <div className="flex flex-col gap-2">
+                    <Input
+                      type="number"
+                      placeholder="Limitsiz"
+                      value={editData.max_participants}
+                      onChange={(e) => setEditData(prev => ({ ...prev, max_participants: e.target.value }))}
+                      className="w-24"
+                      min={1}
+                    />
+                    <Input
+                      type="datetime-local"
+                      value={editData.expires_at}
+                      onChange={(e) => setEditData(prev => ({ ...prev, expires_at: e.target.value }))}
+                      className="w-40"
+                    />
+                    <div className="flex gap-1">
+                      <Button size="sm" onClick={() => handleSaveEdit(a.id)} disabled={savingId === a.id}>
+                        {savingId === a.id ? 'Kaydediliyor...' : 'Kaydet'}
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={handleCancelEdit}>İptal</Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleToggleStatus(a.id, a.status)}
+                      className={a.status === 'active' ? 'text-red-600 hover:bg-red-50' : 'text-green-600 hover:bg-green-50'}
+                    >
+                      {a.status === 'active' ? 'Pasif Yap' : 'Aktif Et'}
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => handleStartEdit(a)}>
+                      <svg className="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                      </svg>
+                      Düzenle
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => copyLink(a.token)}>
+                      <svg className="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                      </svg>
+                      Kopyala
+                    </Button>
+                  </div>
+                )}
               </td>
             </tr>
           ))}
