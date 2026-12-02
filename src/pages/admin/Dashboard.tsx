@@ -87,12 +87,18 @@ export function Dashboard() {
         totalCompanies: totalCompanies || 0,
       });
 
-      // Company distribution
+      // Company distribution - join through assignments -> inventories -> companies
       const { data: companyData } = await supabase
         .from('participants')
         .select(`
-          companies:company_id (name),
-          assignments:inventory_id (inventories:company_id (name))
+          assignment_id,
+          assignments:assignment_id (
+            inventory_id,
+            inventories:inventory_id (
+              company_id,
+              companies:company_id (name)
+            )
+          )
         `);
 
       if (companyData) {
@@ -114,7 +120,10 @@ export function Dashboard() {
       const { data: inventoryData } = await supabase
         .from('participants')
         .select(`
-          assignments:inventory_id (inventories:title)
+          assignment_id,
+          assignments:assignment_id (
+            inventories:inventory_id (title)
+          )
         `);
 
       if (inventoryData) {
@@ -139,9 +148,13 @@ export function Dashboard() {
           id,
           full_name,
           completed_at,
-          assignments:inventory_id (
-            inventories:title,
-            companies:name
+          created_at,
+          assignment_id,
+          assignments:assignment_id (
+            inventories:inventory_id (
+              title,
+              companies:company_id (name)
+            )
           )
         `)
         .order('created_at', { ascending: false })

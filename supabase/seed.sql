@@ -177,3 +177,13 @@ ON CONFLICT DO NOTHING;
 INSERT INTO assignments (id, inventory_id, company_id, token, status) VALUES
 ('99999999-9999-9999-9999-999999999999', '66666666-6666-6666-6666-666666666666', '11111111-1111-1111-1111-111111111111', 'test-token-456', 'active')
 ON CONFLICT (id) DO NOTHING;
+
+-- Admin profile for admin@izgorenakademi.com
+-- This will be linked when the user signs up via Supabase Auth
+-- The admin user must be created in Supabase Auth first (email: admin@izgorenakademi.com, password: password123)
+-- Then this profile row will be created/updated on next seed run
+INSERT INTO admin_profiles (id, email, full_name)
+SELECT id, email, 'Admin Kullanıcı'
+FROM auth.users
+WHERE email = 'admin@izgorenakademi.com'
+ON CONFLICT (id) DO NOTHING;
