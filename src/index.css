@@ -220,8 +220,39 @@
   }
   body {
     @apply bg-white text-black;
+    font-size: 12pt;
   }
   .card {
-    @apply shadow-none border-gray-300;
+    @apply shadow-none border-gray-300 break-inside-avoid;
+    page-break-inside: avoid;
+  }
+  .no-print-print {
+    display: none !important;
+  }
+  /* Hide buttons and nav in print */
+  button, nav, header, footer {
+    display: none !important;
+  }
+  /* Chart containers - ensure they render */
+  .recharts-surface {
+    display: block !important;
+  }
+  /* Table improvements */
+  table {
+    page-break-inside: auto;
+  }
+  tr {
+    page-break-inside: avoid;
+    page-break-after: auto;
+  }
+  thead {
+    display: table-header-group;
+  }
+  tbody {
+    display: table-row-group;
+  }
+  /* A4 page margins */
+  @page {
+    margin: 2cm;
   }
 }

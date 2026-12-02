@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -61,6 +61,15 @@ export function ParticipantReport() {
     }, 100);
   };
 
+  // Force chart re-render when print mode changes
+  useEffect(() => {
+    if (printMode) {
+      setTimeout(() => {
+        window.dispatchEvent(new Event('resize'));
+      }, 50);
+    }
+  }, [printMode]);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -94,7 +103,7 @@ export function ParticipantReport() {
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-12">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 no-print">
         <div>
           <Link to="/admin/participants" className="text-sm text-gray-500 dark:text-gray-400 hover:text-primary mb-1 inline-block">
             ← Katılımcılara Dön
@@ -103,16 +112,14 @@ export function ParticipantReport() {
             {printMode ? '' : 'Bireysel Rapor: '}{fullName}
           </h1>
         </div>
-        {!printMode && (
-          <div className="flex items-center gap-3">
-            <Button variant="outline" onClick={handlePrint}>
-              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-              </svg>
-              PDF / Yazdır
-            </Button>
-          </div>
-        )}
+        <div className="flex items-center gap-3">
+          <Button variant="outline" onClick={handlePrint} className="no-print">
+            <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            </svg>
+            PDF / Yazdır
+          </Button>
+        </div>
       </div>
 
       {/* Participant Info */}
@@ -150,14 +157,15 @@ export function ParticipantReport() {
       </Card>
 
       {/* Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Bar Chart */}
-        <Card className={printMode ? 'border-none shadow-none' : ''}>
-          <CardTitle>Ölçek Puanları (0-100)</CardTitle>
-          <CardContent>
-            <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={reportData} layout="vertical">
+      {reportData.some(d => d.normalizedScore > 0) ? (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Bar Chart */}
+          <Card className={printMode ? 'border-none shadow-none' : ''}>
+            <CardTitle>Ölçek Puanları (0-100)</CardTitle>
+            <CardContent>
+              <div className="h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={reportData} layout="vertical">
                   <CartesianGrid strokeDasharray="3 3" stroke="#E7E5E4" />
                   <XAxis type="number" domain={[0, 100]} stroke="#6B7280" fontSize={11} />
                   <YAxis
@@ -245,6 +253,17 @@ export function ParticipantReport() {
           </CardContent>
         </Card>
       </div>
+      ) : (
+        <Card className={printMode ? 'border-none shadow-none' : ''}>
+          <CardContent className="pt-6 text-center py-8">
+            <svg className="w-16 h-16 mx-auto text-gray-300 dark:text-gray-600 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+            </svg>
+            <h3 className="text-lg font-medium text-dark dark:text-light mb-2">Henüz veri yok</h3>
+            <p className="text-gray-500 dark:text-gray-400">Katılımcı envanteri tamamlamamış veya sonuç hesaplanmamış.</p>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Strengths & Development Areas */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

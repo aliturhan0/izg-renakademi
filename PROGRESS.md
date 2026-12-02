@@ -96,15 +96,27 @@
 - seed.sql yazım hataları düzeltildi: 'amete' -> 'amaca', 'şüduyorum' -> 'şüphe duyuyorum'.
 - npx supabase db reset ile doğrulandı.
 - Import sayfası: şablon indirme, yükleme, önizleme, hata raporu, içe aktarma - TAMAMLANDI.
-- Build geçiyor, 9/9 test geçiyor, commit atıldı (29e4a15).
-- **Hazır: Aşama C - Link Yönetimi (pasife alma, süre uzatma, limit, sonuç gösterme açık/kapalı).**
+- **Aşama C: Link Yönetimi TAMAMLANDI**
+  - Migration 003_link_management.sql: max_participants, show_results kolonları
+  - LinkGenerator.tsx: durum değiştirme (pasif/aktif), katılımcı limiti, süre uzatma, sonuç gösterme aç/kapa
+  - date-fns Türkçe tarih formatı
+  - db reset doğrulandı
+- Build geçiyor, 9/9 test geçiyor, commit atıldı (9f79dc5).
+- **Hazır: Aşama D - Rapor kalitesi, yazdırma, boş/hata ekranları.**
 
 ## Kaldı
 - **Aşama B: Admin Yönetim Ekranları**
   - ✅ Şirketler CRUD (admin/companies)
   - ✅ Envanterler CRUD (admin/inventories) - ölçek/soru/score_band görüntüleme inline
-  - CSV/Excel toplu içe aktarma (şirket, envanter, ölçek, soru, bant) - Import.tsx build düzeltildi, çalışır hale getirilecek
+  - ✅ CSV/Excel toplu içe aktarma (şirket, envanter, ölçek, soru, bant) - Import.tsx build düzeltildi, şablon/yükleme/önizleme/hata raporu/içe aktarma TAMAMLANDI
   - ✅ Raporlar sayfası (admin/reports) - şirket bazlı özet, tamamlanma oranları, ortalama puanlar, grafikler
+- **Aşama C: Link Yönetimi** ✅ TAMAMLANDI
+  - Link pasife alma / aktif etme
+  - Katılımcı limiti (max_participants)
+  - Süre uzatma (expires_at düzenleme)
+  - Sonuç gösterme açık/kapalı (show_results)
+- **Aşama D: Rapor Kalitesi** (rapor yazdırma, boş/hata ekranları, PDF iyileştirme)
+- **Aşama E: Güvenlik** (RequireAdmin rota koruması, anon RLS sertleştirme, RPC token akışı, curl kanıtı)
 
 ## Bilinen sorunlar
 - Supabase Auth, Realtime, Storage servisleri durduruldu (gereksiz, hafifletmek için)

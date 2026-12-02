@@ -68,6 +68,14 @@
 - QR kod (qrcode.react SVG), kopyalama, PNG indirme, test etme
 - Mevcut atamalar tablosu: token, durum, süre, link kopyala
 
+### Aşama C: Link Yönetimi (Aşama 6 genişletmesi)
+- Link pasife alma / aktif etme (status: active/expired toggle)
+- Katılımcı limiti (max_participants: integer, opsiyonel)
+- Süre uzatma / değiştirme (expires_at: datetime-local input)
+- Sonuç gösterme açık/kapalı (show_results: boolean checkbox)
+- Migration 003_link_management.sql ile DB şeması güncellendi
+- date-fns + Türkçe locale ile tarih formatlama
+
 ### Aşama 7: Excel/CSV Export
 - Envanter seç → XLSX/CSV indir
 - Ölçek detayları opsiyonel (normalize, ham, bant, yorum sütunları)
@@ -212,6 +220,7 @@ src/
 - Import.tsx build fix: type errors resolved (ImportRow interface updated)
 - Reports page: /admin/reports with charts, summary cards, detailed table
 - seed.sql typos fixed: 'amete'->'amaca', 'şüduyorum'->'şüphe duyuyorum'
+- Aşama C: Link Yönetimi - pasif/aktif, max_participants, expires_at, show_results (migration 003)
 
 ---
 *Proje local development ve production için güvenli hale getirildi. service_role key client-side'dan tamamen kaldırıldı.*
