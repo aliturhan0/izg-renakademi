@@ -34,26 +34,22 @@ export function useParticipant(assignmentId: string | null) {
     }
   }, [assignmentId]);
 
-  const createParticipant = useCallback(async (fullName: string, position?: string, department?: string) => {
-    if (!assignmentId) throw new Error('Assignment ID gerekli');
+  const createParticipant = useCallback(async (fullName: string, position?: string, department?: string, token?: string) => {
+    if (!assignmentId && !token) throw new Error('Assignment ID veya token gerekli');
 
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('participants')
-        .insert({
-          assignment_id: assignmentId,
-          full_name: fullName,
-          position: position || null,
-          department: department || null,
-          consent_given: true,
-        })
-        .select()
-        .single();
+      const { data, error } = await supabase.rpc('create_participant_with_token', {
+        p_token: token || '',
+        p_full_name: fullName,
+        p_position: position || null,
+        p_department: department || null,
+      });
 
       if (error) throw error;
+      if (data?.error) throw new Error(data.error);
 
-      const newParticipant = { ...data, responses: [] };
+      const newParticipant = { ...data.participant, responses: [] };
       setParticipant(newParticipant);
       saveToStorage(newParticipant, []);
       return newParticipant;
@@ -98,12 +94,40 @@ export function useParticipant(assignmentId: string | null) {
     return responses.find(r => r.question_id === questionId)?.value;
   }, [responses]);
 
+  const saveResponsesAndComplete = useCallback(async (allQuestions: { id: string }[]) => {
+    if (!participant) throw new Error('Katılımcı yok');
+
+    setSaving(true);
+    try {
+      const responsePayload = allQuestions.map(q => ({
+        question_id: q.id,
+        value: responses.find(r => r.question_id === q.id)?.value,
+      })).filter(r => r.value !== undefined);
+
+      const { data, error } = await supabase.rpc('save_responses_and_complete', {
+        p_participant_id: participant.id,
+        p_responses: JSON.stringify(responsePayload),
+      });
+
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      const completed = { ...participant, completed_at: new Date().toISOString() };
+      setParticipant(completed);
+      saveToStorage(completed, responses);
+
+      return data;
+    } finally {
+      setSaving(false);
+    }
+  }, [participant, responses, saveToStorage]);
+
   const completeParticipant = useCallback(async () => {
+    // Legacy fallback - kept for backward compatibility
     if (!participant || !assignmentId) return;
 
     setSaving(true);
     try {
-      // Call SECURITY DEFINER RPC: completes participant and closes assignment only if is_single_use=true
       const { error } = await supabase.rpc('complete_participant_and_maybe_close_assignment', {
         p_participant_id: participant.id,
         p_assignment_id: assignmentId,
@@ -149,6 +173,7 @@ export function useParticipant(assignmentId: string | null) {
     saveResponse,
     getResponse,
     completeParticipant,
+    saveResponsesAndComplete,
     saveResults,
     progress: Math.min(100, progress),
     answeredCount: responses.length,

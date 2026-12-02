@@ -61,7 +61,7 @@ export function InfoForm() {
 
     setSubmitting(true);
     try {
-      await createParticipant(formData.fullName.trim(), formData.position.trim() || undefined, formData.department.trim() || undefined);
+      await createParticipant(formData.fullName.trim(), formData.position.trim() || undefined, formData.department.trim() || undefined, token);
       navigate(`/t/${token}/q/0`);
     } catch (err) {
       console.error('Participant creation failed:', err);

@@ -10,16 +10,18 @@ import { calculateScores } from '../../lib/scoring';
 export function Complete() {
   const { token } = useParams<{ token: string }>();
   const navigate = useNavigate();
-  const { inventory, assignment, loading: invLoading, error: invError } = useInventory(token || '');
-  const { participant, responses, loading: partLoading, completeParticipant, saveResults } = useParticipant(assignment?.id || null);
+  const { inventory, assignment, loading: invLoading, error: invError, getAllQuestions } = useInventory(token || '');
+  const { participant, responses, loading: partLoading, completeParticipant, saveResponsesAndComplete, saveResults, getResponse } = useParticipant(assignment?.id || null);
 
   const [showResults, setShowResults] = useState(false);
   const [results, setResults] = useState<ReturnType<typeof calculateScores> | null>(null);
   const [resultsSaved, setResultsSaved] = useState(false);
+  const [completionDone, setCompletionDone] = useState(false);
+
+  const allQuestions = getAllQuestions();
 
   useEffect(() => {
     if (inventory && participant && responses.length > 0) {
-      const allQuestions = inventory.scales?.flatMap(s => (s.questions || []).map(q => ({ ...q, scale_id: s.id }))) || [];
       const scales = inventory.scales || [];
       const scoreBands = inventory.scales?.flatMap(s => s.score_bands || []) || [];
 
@@ -27,13 +29,39 @@ export function Complete() {
       setResults(calculated);
       setShowResults(inventory.show_results_default);
     }
-  }, [inventory, participant, responses]);
+  }, [inventory, participant, responses, allQuestions]);
 
   useEffect(() => {
-    if (participant && !participant.completed_at) {
-      completeParticipant();
+    if (participant && !participant.completed_at && !completionDone && responses.length > 0) {
+      const runCompletion = async () => {
+        try {
+          const data = await saveResponsesAndComplete(allQuestions);
+          if (data?.results && data.results.length > 0) {
+            // Convert RPC results to local format
+            const calculatedResults = data.results.map((r: { scale_id: string; raw_score: number; normalized_score: number; band_label: string; band_comment: string; scale_name: string }) => ({
+              id: crypto.randomUUID(),
+              participant_id: participant.id,
+              scale_id: r.scale_id,
+              raw_score: r.raw_score,
+              normalized_score: r.normalized_score,
+              band_label: r.band_label,
+              band_comment: r.band_comment,
+              created_at: new Date().toISOString(),
+            }));
+            setResults(calculatedResults);
+            setShowResults(data.show_results || inventory.show_results_default);
+          }
+          setCompletionDone(true);
+        } catch (err) {
+          console.error('Completion failed:', err);
+          // Fallback to legacy completeParticipant
+          await completeParticipant();
+          setCompletionDone(true);
+        }
+      };
+      runCompletion();
     }
-  }, [participant, completeParticipant]);
+  }, [participant, responses, allQuestions, saveResponsesAndComplete, completeParticipant, inventory, completionDone]);
 
   useEffect(() => {
     if (results && participant && !resultsSaved) {
