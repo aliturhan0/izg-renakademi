@@ -26,8 +26,11 @@ function App() {
         <Route path="/t/:token/done" element={<Complete />} />
         <Route path="/t/:token/report" element={<div className="min-h-screen flex items-center justify-center bg-background p-4"><div className="text-center"><h1 className="text-2xl font-bold mb-2">Detaylı Rapor</h1><p className="text-gray-600 dark:text-gray-400">Katılımcı raporu için admin panelinden erişin</p></div></div>} />
 
+        {/* Login page OUTSIDE AdminLayout - no sidebar */}
+        <Route path="/admin/login" element={<AdminLogin />} />
+
+        {/* Protected admin routes INSIDE AdminLayout + RequireAdmin */}
         <Route element={<AdminLayout />}>
-          <Route path="/admin/login" element={<AdminLogin />} />
           <Route element={<RequireAdmin />}>
             <Route path="/admin" element={<Dashboard />} />
             <Route path="/admin/participants" element={<Participants />} />

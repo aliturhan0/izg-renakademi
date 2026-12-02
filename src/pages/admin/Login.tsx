@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -6,6 +7,7 @@ import { useAdminAuth } from '../../hooks/useAdminAuth';
 
 export function AdminLogin() {
   const { login, user, loading: authLoading } = useAdminAuth();
+  const navigate = useNavigate();
   const [email, setEmail] = useState('admin@izgorenakademi.com');
   const [password, setPassword] = useState('password123');
   const [error, setError] = useState('');
@@ -14,9 +16,9 @@ export function AdminLogin() {
   // Redirect after auth is fully loaded and user exists
   useEffect(() => {
     if (!authLoading && user) {
-      window.location.href = '/admin';
+      navigate('/admin', { replace: true });
     }
-  }, [authLoading, user]);
+  }, [authLoading, user, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
