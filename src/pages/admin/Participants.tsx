@@ -85,10 +85,13 @@ export function Participants() {
           department,
           completed_at,
           created_at,
-          assignments:inventory_id (
+          assignment_id,
+          assignments:assignment_id (
             token,
-            inventories:title,
-            companies:name
+            inventories:inventory_id (
+              title,
+              companies:company_id (name)
+            )
           )
         `, { count: 'exact' })
         .order('created_at', { ascending: false })
@@ -99,11 +102,11 @@ export function Participants() {
       }
 
       if (filters.companyId) {
-        query = query.eq('assignments.inventories.company_id', filters.companyId);
+        query = query.eq('assignments.inventories.companies.id', filters.companyId);
       }
 
       if (filters.inventoryId) {
-        query = query.eq('assignments.inventory_id', filters.inventoryId);
+        query = query.eq('assignments.inventories.id', filters.inventoryId);
       }
 
       if (filters.status === 'completed') {

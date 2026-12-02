@@ -1,19 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
+import { useAdminAuth } from '../../hooks/useAdminAuth';
 import { supabase } from '../../lib/supabase';
 
 export function RequireAdmin() {
+  const { user, loading: authLoading } = useAdminAuth();
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const checkAdmin = async () => {
+      if (!user) {
+        setIsAdmin(false);
+        setLoading(false);
+        return;
+      }
       try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) {
-          setIsAdmin(false);
-          return;
-        }
         const { data } = await supabase
           .from('admin_profiles')
           .select('id')
@@ -27,9 +29,9 @@ export function RequireAdmin() {
       }
     };
     checkAdmin();
-  }, []);
+  }, [user]);
 
-  if (loading) {
+  if (authLoading || loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="animate-pulse-soft text-primary text-xl">Yetki kontrol ediliyor...</div>

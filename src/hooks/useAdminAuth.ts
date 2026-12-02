@@ -9,15 +9,57 @@ export function useAdminAuth() {
   const location = useLocation();
 
   useEffect(() => {
-    const stored = localStorage.getItem('izgoren_admin');
-    if (stored) {
-      try {
-        setUser(JSON.parse(stored));
-      } catch {
-        localStorage.removeItem('izgoren_admin');
+    let mounted = true;
+
+    const initAuth = async () => {
+      // First check localStorage for immediate UI
+      const stored = localStorage.getItem('izgoren_admin');
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          setUser(parsed);
+        } catch {
+          localStorage.removeItem('izgoren_admin');
+        }
       }
-    }
-    setLoading(false);
+
+      // Then restore actual Supabase session
+      const { data: { session } } = await supabase.auth.getSession();
+
+      if (mounted) {
+        if (session?.user) {
+          const adminUser = { id: session.user.id, email: session.user.email || '' };
+          setUser(adminUser);
+          localStorage.setItem('izgoren_admin', JSON.stringify(adminUser));
+        } else {
+          setUser(null);
+          localStorage.removeItem('izgoren_admin');
+        }
+        setLoading(false);
+      }
+    };
+
+    initAuth();
+
+    // Listen for auth state changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) {
+        if (session?.user) {
+          const adminUser = { id: session.user.id, email: session.user.email || '' };
+          setUser(adminUser);
+          localStorage.setItem('izgoren_admin', JSON.stringify(adminUser));
+        } else {
+          setUser(null);
+          localStorage.removeItem('izgoren_admin');
+        }
+        setLoading(false);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {

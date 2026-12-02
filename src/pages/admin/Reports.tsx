@@ -82,14 +82,18 @@ export function Reports() {
             id,
             full_name,
             completed_at,
-            assignments:inventory_id (token),
+            assignment_id,
+            assignments:assignment_id (
+              token,
+              inventories:inventory_id (title)
+            ),
             results (
               scale_id,
               normalized_score,
               scales:name
             )
           `)
-          .eq('assignments.inventory_id', invId);
+          .eq('assignments.inventories.id', invId);
 
         if (!participants || participants.length === 0) continue;
 
