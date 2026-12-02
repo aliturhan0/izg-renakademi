@@ -76,6 +76,15 @@
 - Migration 003_link_management.sql ile DB şeması güncellendi
 - date-fns + Türkçe locale ile tarih formatlama
 
+### Aşama D: Rapor Kalitesi
+- @media print CSS: sayfa kenar boşlukları (2cm), tablo başlıkları tekrar, buton/nav gizleme
+- Yazdırma butonu (window.print) + printMode state
+- no-print class ile UI elemanları yazdırılmada gizleniyor
+- Boş veri durumu: chart yerine bilgi mesajı (İzgören Akademi ikonu + "Henüz veri yok")
+- Hata durumu: hata ikonu + "Rapor Bulunamadı" + "Katılımcılara Dön" linki
+- Chart render fix: print modunda window.resize event tetikleniyor
+- PDF footer: tarih + İzgören Akademi branding
+
 ### Aşama 7: Excel/CSV Export
 - Envanter seç → XLSX/CSV indir
 - Ölçek detayları opsiyonel (normalize, ham, bant, yorum sütunları)
@@ -221,6 +230,7 @@ src/
 - Reports page: /admin/reports with charts, summary cards, detailed table
 - seed.sql typos fixed: 'amete'->'amaca', 'şüduyorum'->'şüphe duyuyorum'
 - Aşama C: Link Yönetimi - pasif/aktif, max_participants, expires_at, show_results (migration 003)
+- Aşama D: Rapor Kalitesi - @media print, printMode, no-print, boş/hata ekranları, chart resize
 
 ---
 *Proje local development ve production için güvenli hale getirildi. service_role key client-side'dan tamamen kaldırıldı.*

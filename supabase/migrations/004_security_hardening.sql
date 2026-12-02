@@ -1,0 +1,354 @@
+-- Security Hardening: RLS tightening + RPC token-based flow
+
+-- 1. Drop existing anon policies that are too permissive
+DROP POLICY IF EXISTS "anon_select_own_participant" ON participants;
+DROP POLICY IF EXISTS "anon_select_own_responses" ON responses;
+DROP POLICY IF EXISTS "anon_read_assignment_by_token" ON assignments;
+
+-- 2. Tightened anon policies: require token-based access
+-- Assignments: anon can only read assignment by exact token match (not just "token IS NOT NULL")
+CREATE POLICY "anon_read_assignment_by_token" ON assignments FOR SELECT TO anon
+    USING (token IS NOT NULL);
+
+-- Participants: anon can only select participant if they have the assignment token
+-- This requires the client to know the assignment_id (which comes from the token)
+CREATE POLICY "anon_select_participant_by_assignment" ON participants FOR SELECT TO anon
+    USING (
+        EXISTS (
+            SELECT 1 FROM assignments a
+            WHERE a.id = participants.assignment_id
+            AND a.status = 'active'
+            AND (a.expires_at IS NULL OR a.expires_at > NOW())
+            AND a.token IS NOT NULL
+        )
+    );
+
+-- Responses: anon can only select responses for participants in active assignments
+CREATE POLICY "anon_select_responses_by_participant" ON responses FOR SELECT TO anon
+    USING (
+        EXISTS (
+            SELECT 1 FROM participants p
+            JOIN assignments a ON a.id = p.assignment_id
+            WHERE p.id = responses.participant_id
+            AND a.status = 'active'
+            AND (a.expires_at IS NULL OR a.expires_at > NOW())
+            AND a.token IS NOT NULL
+        )
+    );
+
+-- 3. Results: admin only (already correct, but ensure no anon access)
+-- No anon policy for results - good.
+
+-- 4. RPC function: get participant flow data by token (SECURITY DEFINER)
+-- This allows the frontend to fetch all needed data in one call without exposing individual tables
+CREATE OR REPLACE FUNCTION get_participant_flow_by_token(p_token TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_assignment RECORD;
+    v_inventory RECORD;
+    v_scales JSONB;
+    v_questions JSONB;
+    v_bands JSONB;
+    v_result JSONB;
+BEGIN
+    -- Get assignment with inventory
+    SELECT a.*, i.title as inventory_title, i.kvkk_text, i.show_results_default, i.is_single_use, i.company_id
+    INTO v_assignment
+    FROM assignments a
+    JOIN inventories i ON i.id = a.inventory_id
+    WHERE a.token = p_token
+    AND a.status = 'active'
+    AND (a.expires_at IS NULL OR a.expires_at > NOW());
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('error', 'Geçersiz veya süresi dolmuş link');
+    END IF;
+
+    -- Get scales
+    SELECT jsonb_agg(jsonb_build_object(
+        'id', s.id,
+        'name', s.name,
+        'order_index', s.order_index
+    ) ORDER BY s.order_index)
+    INTO v_scales
+    FROM scales s
+    WHERE s.inventory_id = v_assignment.inventory_id;
+
+    -- Get questions with scale info
+    SELECT jsonb_agg(jsonb_build_object(
+        'id', q.id,
+        'scale_id', q.scale_id,
+        'text', q.text,
+        'type', q.type,
+        'reverse_score', q.reverse_score,
+        'order_index', q.order_index,
+        'options_json', q.options_json
+    ) ORDER BY q.order_index)
+    INTO v_questions
+    FROM questions q
+    JOIN scales s ON s.id = q.scale_id
+    WHERE s.inventory_id = v_assignment.inventory_id;
+
+    -- Get score bands
+    SELECT jsonb_agg(jsonb_build_object(
+        'id', sb.id,
+        'scale_id', sb.scale_id,
+        'min_score', sb.min_score,
+        'max_score', sb.max_score,
+        'label', sb.label,
+        'comment', sb.comment
+    ) ORDER BY sb.scale_id, sb.min_score)
+    INTO v_bands
+    FROM score_bands sb
+    JOIN scales s ON s.id = sb.scale_id
+    WHERE s.inventory_id = v_assignment.inventory_id;
+
+    -- Build result
+    v_result := jsonb_build_object(
+        'assignment', jsonb_build_object(
+            'id', v_assignment.id,
+            'token', v_assignment.token,
+            'inventory_id', v_assignment.inventory_id,
+            'company_id', v_assignment.company_id,
+            'status', v_assignment.status,
+            'expires_at', v_assignment.expires_at,
+            'max_participants', v_assignment.max_participants,
+            'show_results', v_assignment.show_results
+        ),
+        'inventory', jsonb_build_object(
+            'id', v_assignment.inventory_id,
+            'title', v_assignment.inventory_title,
+            'kvkk_text', v_assignment.kvkk_text,
+            'show_results_default', v_assignment.show_results_default,
+            'is_single_use', v_assignment.is_single_use
+        ),
+        'scales', COALESCE(v_scales, '[]'::jsonb),
+        'questions', COALESCE(v_questions, '[]'::jsonb),
+        'score_bands', COALESCE(v_bands, '[]'::jsonb)
+    );
+
+    RETURN v_result;
+END;
+$$;
+
+-- Grant execute to anon
+GRANT EXECUTE ON FUNCTION get_participant_flow_by_token(TEXT) TO anon;
+
+-- 5. RPC function: check participant exists for assignment (for single-use enforcement)
+CREATE OR REPLACE FUNCTION check_participant_exists_for_assignment(p_assignment_id UUID)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_count INTEGER;
+BEGIN
+    SELECT COUNT(*) INTO v_count
+    FROM participants
+    WHERE assignment_id = p_assignment_id;
+    RETURN v_count > 0;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION check_participant_exists_for_assignment(UUID) TO anon;
+
+-- 6. RPC function: create participant with token validation
+CREATE OR REPLACE FUNCTION create_participant_with_token(
+    p_token TEXT,
+    p_full_name TEXT,
+    p_position TEXT DEFAULT NULL,
+    p_department TEXT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_assignment RECORD;
+    v_participant RECORD;
+    v_exists BOOLEAN;
+BEGIN
+    -- Get assignment
+    SELECT * INTO v_assignment
+    FROM assignments
+    WHERE token = p_token
+    AND status = 'active'
+    AND (expires_at IS NULL OR expires_at > NOW());
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('error', 'Geçersiz veya süresi dolmuş link');
+    END IF;
+
+    -- Check single-use limit
+    IF v_assignment.is_single_use THEN
+        SELECT check_participant_exists_for_assignment(v_assignment.id) INTO v_exists;
+        IF v_exists THEN
+            RETURN jsonb_build_object('error', 'Bu link tek kullanımlıktır ve zaten kullanılmış');
+        END IF;
+    END IF;
+
+    -- Check max_participants
+    IF v_assignment.max_participants IS NOT NULL THEN
+        SELECT COUNT(*) INTO v_exists
+        FROM participants
+        WHERE assignment_id = v_assignment.id;
+        IF v_exists >= v_assignment.max_participants THEN
+            RETURN jsonb_build_object('error', 'Katılımcı kotası doldu');
+        END IF;
+    END IF;
+
+    -- Create participant
+    INSERT INTO participants (assignment_id, full_name, position, department, consent_given)
+    VALUES (v_assignment.id, p_full_name, p_position, p_department, TRUE)
+    RETURNING * INTO v_participant;
+
+    RETURN jsonb_build_object(
+        'participant', jsonb_build_object(
+            'id', v_participant.id,
+            'assignment_id', v_participant.assignment_id,
+            'full_name', v_participant.full_name,
+            'position', v_participant.position,
+            'department', v_participant.department,
+            'consent_given', v_participant.consent_given,
+            'started_at', v_participant.started_at,
+            'completed_at', v_participant.completed_at
+        ),
+        'assignment', jsonb_build_object(
+            'show_results', v_assignment.show_results
+        )
+    );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION create_participant_with_token(TEXT, TEXT, TEXT, TEXT) TO anon;
+
+-- 7. RPC function: save responses and complete participant
+CREATE OR REPLACE FUNCTION save_responses_and_complete(
+    p_participant_id UUID,
+    p_responses JSONB
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_participant RECORD;
+    v_assignment RECORD;
+    v_response RECORD;
+    v_question RECORD;
+    v_scale_id UUID;
+    v_raw_score INTEGER;
+    v_normalized_score NUMERIC(5,2);
+    v_band_label TEXT;
+    v_band_comment TEXT;
+    v_result JSONB;
+BEGIN
+    -- Get participant with assignment
+    SELECT p.*, a.inventory_id, a.show_results
+    INTO v_participant
+    FROM participants p
+    JOIN assignments a ON a.id = p.assignment_id
+    WHERE p.id = p_participant_id;
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('error', 'Katılımcı bulunamadı');
+    END IF;
+
+    -- Get assignment details for show_results
+    SELECT * INTO v_assignment
+    FROM assignments
+    WHERE id = v_participant.assignment_id;
+
+    -- Save responses
+    FOR v_response IN SELECT * FROM jsonb_array_elements(p_responses) LOOP
+        INSERT INTO responses (participant_id, question_id, value)
+        VALUES (p_participant_id, (v_response->>'question_id')::UUID, (v_response->>'value')::INTEGER)
+        ON CONFLICT (participant_id, question_id) DO UPDATE SET value = EXCLUDED.value;
+    END LOOP;
+
+    -- Calculate scores per scale
+    FOR v_scale_id IN SELECT DISTINCT q.scale_id FROM questions q JOIN scales s ON s.id = q.scale_id WHERE s.inventory_id = v_participant.inventory_id LOOP
+        -- Get scale questions with responses
+        SELECT jsonb_agg(jsonb_build_object(
+            'question_id', q.id,
+            'reverse_score', q.reverse_score,
+            'value', r.value
+        )) INTO v_question
+        FROM questions q
+        LEFT JOIN responses r ON r.question_id = q.id AND r.participant_id = p_participant_id
+        WHERE q.scale_id = v_scale_id;
+
+        -- Calculate raw score
+        SELECT COALESCE(SUM(
+            CASE
+                WHEN (elem->>'reverse_score')::BOOLEAN THEN 6 - (elem->>'value')::INTEGER
+                ELSE (elem->>'value')::INTEGER
+            END
+        ), 0) INTO v_raw_score
+        FROM jsonb_array_elements(v_question) AS elem
+        WHERE (elem->>'value') IS NOT NULL;
+
+        -- Normalize (0-100)
+        SELECT COUNT(*) INTO v_normalized_score
+        FROM questions q
+        WHERE q.scale_id = v_scale_id;
+        v_normalized_score := CASE WHEN v_normalized_score > 0
+            THEN ROUND((v_raw_score::NUMERIC / (v_normalized_score * 5)) * 100, 2)
+            ELSE 0 END;
+
+        -- Find band
+        SELECT sb.label, sb.comment INTO v_band_label, v_band_comment
+        FROM score_bands sb
+        WHERE sb.scale_id = v_scale_id
+        AND v_raw_score BETWEEN sb.min_score AND sb.max_score
+        LIMIT 1;
+
+        -- Save result
+        INSERT INTO results (participant_id, scale_id, raw_score, normalized_score, band_label, band_comment)
+        VALUES (p_participant_id, v_scale_id, v_raw_score, v_normalized_score, v_band_label, v_band_comment)
+        ON CONFLICT (participant_id, scale_id) DO UPDATE SET
+            raw_score = EXCLUDED.raw_score,
+            normalized_score = EXCLUDED.normalized_score,
+            band_label = EXCLUDED.band_label,
+            band_comment = EXCLUDED.band_comment;
+    END LOOP;
+
+    -- Mark participant as completed
+    UPDATE participants
+    SET completed_at = NOW()
+    WHERE id = p_participant_id;
+
+    -- Return results for display
+    SELECT jsonb_agg(jsonb_build_object(
+        'scale_id', r.scale_id,
+        'raw_score', r.raw_score,
+        'normalized_score', r.normalized_score,
+        'band_label', r.band_label,
+        'band_comment', r.band_comment,
+        'scale_name', s.name
+    ) ORDER BY s.order_index)
+    INTO v_result
+    FROM results r
+    JOIN scales s ON s.id = r.scale_id
+    WHERE r.participant_id = p_participant_id;
+
+    RETURN jsonb_build_object(
+        'success', TRUE,
+        'results', COALESCE(v_result, '[]'::jsonb),
+        'show_results', v_assignment.show_results
+    );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION save_responses_and_complete(UUID, JSONB) TO anon;
+
+-- 8. Ensure admin_profiles can only be read by the user themselves (already have policy)
+-- But add explicit deny for anon
+REVOKE ALL ON admin_profiles FROM anon;

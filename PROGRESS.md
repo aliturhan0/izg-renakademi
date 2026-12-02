@@ -101,8 +101,12 @@
   - LinkGenerator.tsx: durum değiştirme (pasif/aktif), katılımcı limiti, süre uzatma, sonuç gösterme aç/kapa
   - date-fns Türkçe tarih formatı
   - db reset doğrulandı
-- Build geçiyor, 9/9 test geçiyor, commit atıldı (9f79dc5).
-- **Hazır: Aşama D - Rapor kalitesi, yazdırma, boş/hata ekranları.**
+- **Aşama D: Rapor Kalitesi TAMAMLANDI**
+  - index.css: @media print stilleri (sayfa kenar boşlukları, tablo başlıkları, buton/nav gizleme, chart render fix)
+  - ParticipantReport.tsx: printMode, no-print class, boş veri durumu, chart resize
+  - hata/boş durum UI iyileştirildi
+- Build geçiyor, 9/9 test geçiyor, commit atıldı (e5259c1).
+- **Hazır: Aşama E - Güvenlik (RequireAdmin rota koruması, anon RLS sertleştirme, RPC token akışı, curl kanıtı).**
 
 ## Kaldı
 - **Aşama B: Admin Yönetim Ekranları**
@@ -115,7 +119,11 @@
   - Katılımcı limiti (max_participants)
   - Süre uzatma (expires_at düzenleme)
   - Sonuç gösterme açık/kapalı (show_results)
-- **Aşama D: Rapor Kalitesi** (rapor yazdırma, boş/hata ekranları, PDF iyileştirme)
+- **Aşama D: Rapor Kalitesi** ✅ TAMAMLANDI
+  - @media print CSS stilleri
+  - Yazdırma butonu (window.print)
+  - Boş veri / hata ekranları
+  - Chart render fix (resize event)
 - **Aşama E: Güvenlik** (RequireAdmin rota koruması, anon RLS sertleştirme, RPC token akışı, curl kanıtı)
 
 ## Bilinen sorunlar

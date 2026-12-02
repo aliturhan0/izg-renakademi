@@ -4,6 +4,7 @@ import { InfoForm } from './pages/participant/InfoForm';
 import { Question } from './pages/participant/Question';
 import { Complete } from './pages/participant/Complete';
 import { AdminLayout } from './components/admin/AdminLayout';
+import { RequireAdmin } from './components/admin/RequireAdmin';
 import { AdminLogin } from './pages/admin/Login';
 import { Dashboard } from './pages/admin/Dashboard';
 import { Participants } from './pages/admin/Participants';
@@ -27,15 +28,17 @@ function App() {
 
         <Route element={<AdminLayout />}>
           <Route path="/admin/login" element={<AdminLogin />} />
-          <Route path="/admin" element={<Dashboard />} />
-          <Route path="/admin/participants" element={<Participants />} />
-<Route path="/admin/participants/:id/report" element={<ParticipantReport />} />
-<Route path="/admin/links" element={<LinkGenerator />} />
-          <Route path="/admin/inventories" element={<Inventories />} />
-          <Route path="/admin/companies" element={<Companies />} />
-          <Route path="/admin/import" element={<Import />} />
-          <Route path="/admin/reports" element={<Reports />} />
-          <Route path="/admin/export" element={<ExportPage />} />
+          <Route element={<RequireAdmin />}>
+            <Route path="/admin" element={<Dashboard />} />
+            <Route path="/admin/participants" element={<Participants />} />
+            <Route path="/admin/participants/:id/report" element={<ParticipantReport />} />
+            <Route path="/admin/links" element={<LinkGenerator />} />
+            <Route path="/admin/inventories" element={<Inventories />} />
+            <Route path="/admin/companies" element={<Companies />} />
+            <Route path="/admin/import" element={<Import />} />
+            <Route path="/admin/reports" element={<Reports />} />
+            <Route path="/admin/export" element={<ExportPage />} />
+          </Route>
         </Route>
 
         <Route path="/" element={<Navigate to="/t/sample-token-123" replace />} />
