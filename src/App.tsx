@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Welcome } from './pages/participant/Welcome';
 import { InfoForm } from './pages/participant/InfoForm';
 import { Question } from './pages/participant/Question';
@@ -17,19 +18,9 @@ import { Inventories } from './pages/admin/Inventories';
 import { Import } from './pages/admin/Import';
 import { Reports } from './pages/admin/Reports';
 
-function AppRoutes() {
+function AdminRoutes() {
   return (
-    <Routes>
-      <Route path="/t/:token" element={<Welcome />} />
-      <Route path="/t/:token/info" element={<InfoForm />} />
-      <Route path="/t/:token/q/:index" element={<Question />} />
-      <Route path="/t/:token/done" element={<Complete />} />
-      <Route path="/t/:token/report" element={<div className="min-h-screen flex items-center justify-center bg-background p-4"><div className="text-center"><h1 className="text-2xl font-bold mb-2">Detaylı Rapor</h1><p className="text-gray-600 dark:text-gray-400">Katılımcı raporu için admin panelinden erişin</p></div></div>} />
-
-      {/* Login page OUTSIDE AdminLayout - no sidebar */}
-      <Route path="/admin/login" element={<AdminLogin />} />
-
-      {/* Protected admin routes INSIDE AdminLayout + RequireAdmin */}
+    <ErrorBoundary>
       <Route element={<AdminLayout />}>
         <Route element={<RequireAdmin />}>
           <Route path="/admin" element={<Dashboard />} />
@@ -43,6 +34,24 @@ function AppRoutes() {
           <Route path="/admin/export" element={<ExportPage />} />
         </Route>
       </Route>
+    </ErrorBoundary>
+  );
+}
+
+function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/t/:token" element={<Welcome />} />
+      <Route path="/t/:token/info" element={<InfoForm />} />
+      <Route path="/t/:token/q/:index" element={<Question />} />
+      <Route path="/t/:token/done" element={<Complete />} />
+      <Route path="/t/:token/report" element={<div className="min-h-screen flex items-center justify-center bg-background p-4"><div className="text-center"><h1 className="text-2xl font-bold mb-2">Detaylı Rapor</h1><p className="text-gray-600 dark:text-gray-400">Katılımcı raporu için admin panelinden erişin</p></div></div>} />
+
+      {/* Login page OUTSIDE AdminLayout - no sidebar */}
+      <Route path="/admin/login" element={<AdminLogin />} />
+
+      {/* Protected admin routes INSIDE AdminLayout + RequireAdmin + ErrorBoundary */}
+      <AdminRoutes />
 
       <Route path="/" element={<Navigate to="/t/sample-token-123" replace />} />
       <Route path="*" element={<Navigate to="/t/sample-token-123" replace />} />

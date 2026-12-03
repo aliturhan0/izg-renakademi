@@ -37,6 +37,10 @@ interface RecentParticipant {
 
 const COLORS = ['#F97316', '#DC2626', '#EA580C', '#B91C1C', '#F59E0B'];
 
+function getFirst<T>(arr: T[] | T | undefined): T | undefined {
+  return Array.isArray(arr) ? arr[0] : arr;
+}
+
 export function Dashboard() {
   const [stats, setStats] = useState<Stats>({
     totalParticipants: 0,
@@ -58,26 +62,12 @@ export function Dashboard() {
     try {
       setLoading(true);
 
-      // Total participants
-      const { count: totalParticipants } = await supabase
-        .from('participants')
-        .select('*', { count: 'exact', head: true });
-
-      // Completed participants
-      const { count: completedParticipants } = await supabase
-        .from('participants')
-        .select('*', { count: 'exact', head: true })
-        .not('completed_at', 'is', null);
-
-      // Total inventories
-      const { count: totalInventories } = await supabase
-        .from('inventories')
-        .select('*', { count: 'exact', head: true });
-
-      // Total companies
-      const { count: totalCompanies } = await supabase
-        .from('companies')
-        .select('*', { count: 'exact', head: true });
+      const [{ count: totalParticipants }, { count: completedParticipants }, { count: totalInventories }, { count: totalCompanies }] = await Promise.all([
+        supabase.from('participants').select('*', { count: 'exact', head: true }),
+        supabase.from('participants').select('*', { count: 'exact', head: true }).not('completed_at', 'is', null),
+        supabase.from('inventories').select('*', { count: 'exact', head: true }),
+        supabase.from('companies').select('*', { count: 'exact', head: true }),
+      ]);
 
       setStats({
         totalParticipants: totalParticipants || 0,
@@ -87,7 +77,7 @@ export function Dashboard() {
         totalCompanies: totalCompanies || 0,
       });
 
-      // Company distribution - join through assignments -> inventories -> companies
+      // Company distribution
       const { data: companyData } = await supabase
         .from('participants')
         .select(`
@@ -103,8 +93,11 @@ export function Dashboard() {
 
       if (companyData?.length) {
         const companyMap = new Map<string, { name: string; count: number }>();
-        companyData.forEach(p => {
-          const companyName = (p as any)?.assignments?.inventories?.companies?.name || 'Bilinmeyen';
+        companyData.forEach((p: any) => {
+          const assignment = getFirst(p.assignments);
+          const inventory = assignment?.inventories;
+          const company = getFirst(inventory?.companies);
+          const companyName = company?.name || 'Bilinmeyen';
           const existing = companyMap.get(companyName) || { name: companyName, count: 0 };
           existing.count++;
           companyMap.set(companyName, existing);
@@ -128,8 +121,10 @@ export function Dashboard() {
 
       if (inventoryData?.length) {
         const inventoryMap = new Map<string, { title: string; count: number }>();
-        inventoryData.forEach(p => {
-          const title = (p as any)?.assignments?.inventories?.title || 'Bilinmeyen';
+        inventoryData.forEach((p: any) => {
+          const assignment = getFirst(p.assignments);
+          const inventory = getFirst(assignment?.inventories);
+          const title = inventory?.title || 'Bilinmeyen';
           const existing = inventoryMap.get(title) || { title, count: 0 };
           existing.count++;
           inventoryMap.set(title, existing);
@@ -161,14 +156,19 @@ export function Dashboard() {
         .limit(10);
 
       if (recentData?.length) {
-        setRecentParticipants(recentData.map(p => ({
-          id: p.id,
-          full_name: p.full_name,
-          company_name: (p as any)?.assignments?.inventories?.companies?.name || 'Bilinmeyen',
-          inventory_title: (p as any)?.assignments?.inventories?.title || 'Bilinmeyen',
-          completed_at: p.completed_at || '',
-          status: p.completed_at ? 'Tamamlandı' : 'Devam Ediyor',
-        })));
+        setRecentParticipants(recentData.map((p: any) => {
+          const assignment = getFirst(p.assignments);
+          const inventory = getFirst(assignment?.inventories);
+          const company = getFirst(inventory?.companies);
+          return {
+            id: p.id,
+            full_name: p.full_name,
+            company_name: company?.name || 'Bilinmeyen',
+            inventory_title: inventory?.title || 'Bilinmeyen',
+            completed_at: p.completed_at || '',
+            status: p.completed_at ? 'Tamamlandı' : 'Devam Ediyor',
+          };
+        }));
       }
     } catch (err) {
       console.error('Dashboard data fetch error:', err);
@@ -187,7 +187,6 @@ export function Dashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-dark dark:text-light">Dashboard</h1>
@@ -195,7 +194,6 @@ export function Dashboard() {
         </div>
       </div>
 
-      {/* Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <StatCard
           title="Toplam Katılımcı"
@@ -229,7 +227,6 @@ export function Dashboard() {
         />
       </div>
 
-      {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>
           <CardTitle>Şirket Bazlı Dağılım</CardTitle>
@@ -287,7 +284,6 @@ export function Dashboard() {
         </Card>
       </div>
 
-      {/* Recent Participants */}
       <Card>
         <CardTitle className="flex items-center justify-between">
           Son Katılımlar
