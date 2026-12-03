@@ -79,9 +79,16 @@ supabase db reset
 > Bu komut `supabase/migrations/` altındaki SQL dosyalarını çalıştırır ve `supabase/seed.sql` ile örnek veriyi yükler.
 
 ### 5. Admin kullanıcısı oluştur
-Supabase Studio'yu aç: http://localhost:54323
-1. Sol menüden **Authentication** → **Users**
-2. **Add user** butonuna tıkla
+**Otomatik (tek komut):**
+```bash
+npm run setup:admin
+```
+> Şifre argüman olarak verilebilir: `npm run setup:admin -- mypassword123`
+> Şifre verilmezse 16 karakterli güvenli random şifre üretilir.
+
+**Manuel (Supabase Studio):**
+1. http://localhost:54323 aç
+2. **Authentication** → **Users** → **Add user**
 3. Email: `admin@izgorenakademi.com`
 4. Password: `password123` (veya istediğin şifre)
 5. **Auto-confirm user** ✓
