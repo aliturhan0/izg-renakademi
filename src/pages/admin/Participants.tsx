@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { Card, CardContent } from '../../components/ui/Card';
@@ -8,7 +8,6 @@ import { Input } from '../../components/ui/Input';
 interface Participant {
   id: string;
   full_name: string;
-  email?: string;
   position?: string;
   department?: string;
   company_name: string;
@@ -56,6 +55,7 @@ export function Participants() {
     dateFrom: '',
     dateTo: '',
   });
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchCompanies();
@@ -72,23 +72,35 @@ export function Participants() {
     if (data) setInventories(data);
   };
 
+  // Memoize filter values to stabilize fetchParticipants
+  const filterValues = useMemo(() => ({
+    search: filters.search,
+    companyId: filters.companyId,
+    inventoryId: filters.inventoryId,
+    status: filters.status,
+    dateFrom: filters.dateFrom,
+    dateTo: filters.dateTo,
+  }), [filters.search, filters.companyId, filters.inventoryId, filters.status, filters.dateFrom, filters.dateTo]);
+
   const fetchParticipants = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       // Step 1: Get assignment IDs based on filters
       let assignmentIds: string[] = [];
 
-      if (filters.companyId || filters.inventoryId) {
+      if (filterValues.companyId || filterValues.inventoryId) {
         let assignQuery = supabase.from('assignments').select('id, company_id, inventory_id');
 
-        if (filters.companyId) {
-          assignQuery = assignQuery.eq('company_id', filters.companyId);
+        if (filterValues.companyId) {
+          assignQuery = assignQuery.eq('company_id', filterValues.companyId);
         }
-        if (filters.inventoryId) {
-          assignQuery = assignQuery.eq('inventory_id', filters.inventoryId);
+        if (filterValues.inventoryId) {
+          assignQuery = assignQuery.eq('inventory_id', filterValues.inventoryId);
         }
 
-        const { data: assignments } = await assignQuery;
+        const { data: assignments, error: assignError } = await assignQuery;
+        if (assignError) throw assignError;
         assignmentIds = (assignments || []).map(a => a.id);
 
         if (assignmentIds.length === 0) {
@@ -99,13 +111,12 @@ export function Participants() {
         }
       }
 
-      // Step 2: Fetch participants with basic fields + assignment_id
+      // Step 2: Fetch participants with basic fields + assignment_id (NO email - column doesn't exist)
       let query = supabase
         .from('participants')
         .select(`
           id,
           full_name,
-          email,
           position,
           department,
           completed_at,
@@ -115,31 +126,31 @@ export function Participants() {
         .order('created_at', { ascending: false })
         .range((page - 1) * pageSize, page * pageSize - 1);
 
-      if (filters.search) {
-        query = query.ilike('full_name', `%${filters.search}%`);
+      if (filterValues.search) {
+        query = query.ilike('full_name', `%${filterValues.search}%`);
       }
 
       if (assignmentIds.length > 0) {
         query = query.in('assignment_id', assignmentIds);
       }
 
-      if (filters.status === 'completed') {
+      if (filterValues.status === 'completed') {
         query = query.not('completed_at', 'is', null);
-      } else if (filters.status === 'in_progress') {
+      } else if (filterValues.status === 'in_progress') {
         query = query.is('completed_at', null);
       }
 
-      if (filters.dateFrom) {
-        query = query.gte('created_at', filters.dateFrom);
+      if (filterValues.dateFrom) {
+        query = query.gte('created_at', filterValues.dateFrom);
       }
 
-      if (filters.dateTo) {
-        query = query.lte('created_at', `${filters.dateTo}T23:59:59`);
+      if (filterValues.dateTo) {
+        query = query.lte('created_at', `${filterValues.dateTo}T23:59:59`);
       }
 
-      const { data: participantsData, count, error } = await query;
+      const { data: participantsData, count, error: queryError } = await query;
 
-      if (error) throw error;
+      if (queryError) throw queryError;
 
       // Step 3: Fetch assignment details for all participant assignments
       const participantAssignmentIds = [...new Set((participantsData || []).map(p => p.assignment_id).filter(Boolean))];
@@ -147,7 +158,7 @@ export function Participants() {
       let assignmentMap = new Map<string, { token: string; company_id: string; company_name: string; inventory_title: string }>();
 
       if (participantAssignmentIds.length > 0) {
-        const { data: assignmentsData } = await supabase
+        const { data: assignmentsData, error: assignDetailError } = await supabase
           .from('assignments')
           .select(`
             id,
@@ -157,6 +168,8 @@ export function Participants() {
             inventories:inventory_id (title)
           `)
           .in('id', participantAssignmentIds);
+
+        if (assignDetailError) throw assignDetailError;
 
         if (assignmentsData) {
           assignmentsData.forEach((a: any) => {
@@ -178,7 +191,6 @@ export function Participants() {
         return {
           id: p.id,
           full_name: p.full_name,
-          email: p.email,
           position: p.position,
           department: p.department,
           company_name: assignment?.company_name || 'Bilinmeyen',
@@ -193,11 +205,15 @@ export function Participants() {
       setParticipants(mapped);
       setTotalCount(count || 0);
     } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Katılımcılar yüklenemedi';
       console.error('Fetch participants error:', err);
+      setError(msg);
+      setParticipants([]);
+      setTotalCount(0);
     } finally {
       setLoading(false);
     }
-  }, [page, filters, pageSize]);
+  }, [page, filterValues, pageSize]);
 
   useEffect(() => {
     fetchParticipants();
@@ -318,6 +334,20 @@ export function Participants() {
         </CardContent>
       </Card>
 
+      {/* Error Display */}
+      {error && (
+        <Card className="border-red-200 dark:border-red-800">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3 text-red-700 dark:text-red-400">
+              <svg className="w-5 h-5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+              </svg>
+              <p>{error}</p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Participants Table */}
       <Card>
         <CardContent className="pt-0">
@@ -332,7 +362,6 @@ export function Participants() {
                   <thead>
                     <tr className="text-left text-gray-500 dark:text-gray-400 border-b border-border dark:border-border-dark">
                       <th className="p-4 font-medium">Katılımcı</th>
-                      <th className="p-4 font-medium">E-posta</th>
                       <th className="p-4 font-medium hidden md:table-cell">Pozisyon / Departman</th>
                       <th className="p-4 font-medium">Şirket</th>
                       <th className="p-4 font-medium">Envanter</th>
@@ -346,7 +375,6 @@ export function Participants() {
                     {participants.map(p => (
                       <tr key={p.id} className="border-b border-border/50 dark:border-border-dark/50 hover:bg-surface/50 dark:hover:bg-surface-dark/50">
                         <td className="p-4 font-medium text-dark dark:text-light">{p.full_name}</td>
-                        <td className="p-4 text-gray-600 dark:text-gray-400">{p.email || '-'}</td>
                         <td className="p-4 text-gray-600 dark:text-gray-400 hidden md:table-cell">
                           {p.position || p.department ? `${p.position || ''} ${p.department ? '/' + p.department : ''}` : '-'}
                         </td>
