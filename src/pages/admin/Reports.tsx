@@ -74,8 +74,6 @@ export function Reports() {
         const inventory = inventories.find(i => i.id === invId);
         if (!inventory) continue;
 
-        const company = companies.find(c => c.id === inventory.company_id);
-
         const { data: participants } = await supabase
           .from('participants')
           .select(`
@@ -85,6 +83,8 @@ export function Reports() {
             assignment_id,
             assignments:assignment_id (
               token,
+              company_id,
+              companies:company_id (name),
               inventories:inventory_id (title)
             ),
             results (
@@ -118,8 +118,14 @@ export function Reports() {
             : 0;
         });
 
+        // Get company from assignment's company relationship
+        const assignmentRaw = participants[0]?.assignments;
+        const assignment = Array.isArray(assignmentRaw) ? assignmentRaw[0] : assignmentRaw;
+        const companies = (assignment as any)?.companies;
+        const companyName = Array.isArray(companies) ? companies[0]?.name : companies?.name || 'Bilinmeyen';
+
         allReports.push({
-          companyName: company?.name || 'Bilinmeyen',
+          companyName,
           inventoryTitle: inventory.title,
           totalParticipants: total,
           completedCount,

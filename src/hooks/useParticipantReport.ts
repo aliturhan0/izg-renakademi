@@ -24,10 +24,11 @@ export function useParticipantReport(participantId: string | null) {
         .from('participants')
         .select(`
           *,
-          assignments:inventory_id (
+          assignments:assignment_id (
             token,
-            inventories:title,
-            companies:name
+            company_id,
+            companies:company_id (name),
+            inventories:inventory_id (title)
           )
         `)
         .eq('id', participantId)
@@ -38,7 +39,7 @@ export function useParticipantReport(participantId: string | null) {
       setParticipant(pData);
       setInventory({
         title: (pData.assignments as any)?.inventories?.title || '',
-        company_name: (pData.assignments as any)?.inventories?.companies?.name || '',
+        company_name: (pData.assignments as any)?.companies?.name || '',
       });
 
       const { data: rData } = await supabase

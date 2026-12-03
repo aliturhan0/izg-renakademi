@@ -88,10 +88,9 @@ export function Participants() {
           assignment_id,
           assignments:assignment_id (
             token,
-            inventories:inventory_id (
-              title,
-              companies:company_id (name)
-            )
+            company_id,
+            companies:company_id (name),
+            inventories:inventory_id (title)
           )
         `, { count: 'exact' })
         .order('created_at', { ascending: false })
@@ -102,7 +101,7 @@ export function Participants() {
       }
 
       if (filters.companyId) {
-        query = query.eq('assignments.inventories.companies.id', filters.companyId);
+        query = query.eq('assignments.company_id', filters.companyId);
       }
 
       if (filters.inventoryId) {
@@ -127,19 +126,22 @@ export function Participants() {
 
       if (error) throw error;
 
-      const mapped = (data || []).map(p => ({
-        id: p.id,
-        full_name: p.full_name,
-        email: p.email,
-        position: p.position,
-        department: p.department,
-        company_name: (p as any)?.assignments?.inventories?.companies?.name || 'Bilinmeyen',
-        inventory_title: (p as any)?.assignments?.inventories?.title || 'Bilinmeyen',
-        assignment_token: (p as any)?.assignments?.token || '',
-        completed_at: p.completed_at,
-        created_at: p.created_at,
-        status: p.completed_at ? 'completed' as const : 'in_progress' as const,
-      }));
+      const mapped = (data || []).map(p => {
+        const assignment = (p as any)?.assignments;
+        return {
+          id: p.id,
+          full_name: p.full_name,
+          email: p.email,
+          position: p.position,
+          department: p.department,
+          company_name: assignment?.companies?.name || 'Bilinmeyen',
+          inventory_title: assignment?.inventories?.title || 'Bilinmeyen',
+          assignment_token: assignment?.token || '',
+          completed_at: p.completed_at,
+          created_at: p.created_at,
+          status: p.completed_at ? 'completed' as const : 'in_progress' as const,
+        };
+      });
 
       setParticipants(mapped);
       setTotalCount(count || 0);
