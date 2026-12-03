@@ -75,6 +75,31 @@ export function Participants() {
   const fetchParticipants = useCallback(async () => {
     setLoading(true);
     try {
+      // Step 1: Get assignment IDs based on filters
+      let assignmentIds: string[] = [];
+
+      if (filters.companyId || filters.inventoryId) {
+        let assignQuery = supabase.from('assignments').select('id, company_id, inventory_id');
+
+        if (filters.companyId) {
+          assignQuery = assignQuery.eq('company_id', filters.companyId);
+        }
+        if (filters.inventoryId) {
+          assignQuery = assignQuery.eq('inventory_id', filters.inventoryId);
+        }
+
+        const { data: assignments } = await assignQuery;
+        assignmentIds = (assignments || []).map(a => a.id);
+
+        if (assignmentIds.length === 0) {
+          setParticipants([]);
+          setTotalCount(0);
+          setLoading(false);
+          return;
+        }
+      }
+
+      // Step 2: Fetch participants with basic fields + assignment_id
       let query = supabase
         .from('participants')
         .select(`
@@ -85,13 +110,7 @@ export function Participants() {
           department,
           completed_at,
           created_at,
-          assignment_id,
-          assignments:assignment_id (
-            token,
-            company_id,
-            companies:company_id (name),
-            inventories:inventory_id (title)
-          )
+          assignment_id
         `, { count: 'exact' })
         .order('created_at', { ascending: false })
         .range((page - 1) * pageSize, page * pageSize - 1);
@@ -100,12 +119,8 @@ export function Participants() {
         query = query.ilike('full_name', `%${filters.search}%`);
       }
 
-      if (filters.companyId) {
-        query = query.eq('assignments.company_id', filters.companyId);
-      }
-
-      if (filters.inventoryId) {
-        query = query.eq('assignments.inventories.id', filters.inventoryId);
+      if (assignmentIds.length > 0) {
+        query = query.in('assignment_id', assignmentIds);
       }
 
       if (filters.status === 'completed') {
@@ -122,20 +137,52 @@ export function Participants() {
         query = query.lte('created_at', `${filters.dateTo}T23:59:59`);
       }
 
-      const { data, count, error } = await query;
+      const { data: participantsData, count, error } = await query;
 
       if (error) throw error;
 
-      const mapped = (data || []).map(p => {
-        const assignment = (p as any)?.assignments;
+      // Step 3: Fetch assignment details for all participant assignments
+      const participantAssignmentIds = [...new Set((participantsData || []).map(p => p.assignment_id).filter(Boolean))];
+
+      let assignmentMap = new Map<string, { token: string; company_id: string; company_name: string; inventory_title: string }>();
+
+      if (participantAssignmentIds.length > 0) {
+        const { data: assignmentsData } = await supabase
+          .from('assignments')
+          .select(`
+            id,
+            token,
+            company_id,
+            companies:company_id (name),
+            inventories:inventory_id (title)
+          `)
+          .in('id', participantAssignmentIds);
+
+        if (assignmentsData) {
+          assignmentsData.forEach((a: any) => {
+            const companies = Array.isArray(a.companies) ? a.companies[0] : a.companies;
+            const inventories = Array.isArray(a.inventories) ? a.inventories[0] : a.inventories;
+            assignmentMap.set(a.id, {
+              token: a.token,
+              company_id: a.company_id,
+              company_name: companies?.name || 'Bilinmeyen',
+              inventory_title: inventories?.title || 'Bilinmeyen',
+            });
+          });
+        }
+      }
+
+      // Step 4: Map participants with assignment details
+      const mapped = (participantsData || []).map(p => {
+        const assignment = assignmentMap.get(p.assignment_id || '');
         return {
           id: p.id,
           full_name: p.full_name,
           email: p.email,
           position: p.position,
           department: p.department,
-          company_name: assignment?.companies?.name || 'Bilinmeyen',
-          inventory_title: assignment?.inventories?.title || 'Bilinmeyen',
+          company_name: assignment?.company_name || 'Bilinmeyen',
+          inventory_title: assignment?.inventory_title || 'Bilinmeyen',
           assignment_token: assignment?.token || '',
           completed_at: p.completed_at,
           created_at: p.created_at,
