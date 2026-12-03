@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { useAdminAuth } from '../../hooks/useAdminAuth';
+import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../ui/Button';
 
 const navigation = [
@@ -15,7 +15,7 @@ const navigation = [
 ];
 
 export function AdminLayout() {
-  const { user, logout } = useAdminAuth();
+  const { user, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (

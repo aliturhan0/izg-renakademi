@@ -101,10 +101,10 @@ export function Dashboard() {
           )
         `);
 
-      if (companyData) {
+      if (companyData?.length) {
         const companyMap = new Map<string, { name: string; count: number }>();
         companyData.forEach(p => {
-          const companyName = (p.assignments as any)?.inventories?.companies?.name || 'Bilinmeyen';
+          const companyName = (p as any)?.assignments?.inventories?.companies?.name || 'Bilinmeyen';
           const existing = companyMap.get(companyName) || { name: companyName, count: 0 };
           existing.count++;
           companyMap.set(companyName, existing);
@@ -126,10 +126,10 @@ export function Dashboard() {
           )
         `);
 
-      if (inventoryData) {
+      if (inventoryData?.length) {
         const inventoryMap = new Map<string, { title: string; count: number }>();
         inventoryData.forEach(p => {
-          const title = (p.assignments as any)?.inventories?.title || 'Bilinmeyen';
+          const title = (p as any)?.assignments?.inventories?.title || 'Bilinmeyen';
           const existing = inventoryMap.get(title) || { title, count: 0 };
           existing.count++;
           inventoryMap.set(title, existing);
@@ -160,12 +160,12 @@ export function Dashboard() {
         .order('created_at', { ascending: false })
         .limit(10);
 
-      if (recentData) {
+      if (recentData?.length) {
         setRecentParticipants(recentData.map(p => ({
           id: p.id,
           full_name: p.full_name,
-          company_name: (p.assignments as any)?.inventories?.companies?.name || 'Bilinmeyen',
-          inventory_title: (p.assignments as any)?.inventories?.title || 'Bilinmeyen',
+          company_name: (p as any)?.assignments?.inventories?.companies?.name || 'Bilinmeyen',
+          inventory_title: (p as any)?.assignments?.inventories?.title || 'Bilinmeyen',
           completed_at: p.completed_at || '',
           status: p.completed_at ? 'Tamamlandı' : 'Devam Ediyor',
         })));

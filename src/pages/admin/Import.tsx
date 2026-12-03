@@ -3,7 +3,6 @@ import * as XLSX from 'xlsx';
 import { supabase } from '../../lib/supabase';
 import { Card, CardContent, CardTitle } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
-import { useAdminAuth } from '../../hooks/useAdminAuth';
 
 interface ImportRow {
   company_name?: string;
@@ -21,8 +20,6 @@ interface ImportRow {
 }
 
 export function Import() {
-  const { requireAuth } = useAdminAuth();
-  requireAuth();
 
   const [step, setStep] = useState<'upload' | 'preview' | 'confirm'>('upload');
   const [file, setFile] = useState<File | null>(null);

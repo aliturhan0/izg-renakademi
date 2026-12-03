@@ -3,7 +3,6 @@ import { supabase } from '../../lib/supabase';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
-import { useAdminAuth } from '../../hooks/useAdminAuth';
 
 interface Company {
   id: string;
@@ -53,8 +52,6 @@ interface ScoreBand {
 }
 
 export function Inventories() {
-  const { requireAuth } = useAdminAuth();
-  requireAuth();
 
   const [companies, setCompanies] = useState<Company[]>([]);
   const [inventories, setInventories] = useState<Inventory[]>([]);

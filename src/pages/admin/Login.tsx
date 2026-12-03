@@ -1,24 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
-import { useAdminAuth } from '../../hooks/useAdminAuth';
+import { useAuth } from '../../contexts/AuthContext';
 
 export function AdminLogin() {
-  const { login, user, loading: authLoading } = useAdminAuth();
+  const { login, user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('admin@izgorenakademi.com');
   const [password, setPassword] = useState('password123');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-
-  // Redirect after auth is fully loaded and user exists
-  useEffect(() => {
-    if (!authLoading && user) {
-      navigate('/admin', { replace: true });
-    }
-  }, [authLoading, user, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,6 +21,8 @@ export function AdminLogin() {
     const result = await login(email, password);
     if (!result.success) {
       setError(result.error || 'Giriş başarısız');
+    } else {
+      navigate('/admin', { replace: true });
     }
     setLoading(false);
   };
@@ -38,6 +33,11 @@ export function AdminLogin() {
         <div className="animate-pulse-soft text-primary text-xl">Yükleniyor...</div>
       </div>
     );
+  }
+
+  // Already logged in - redirect handled by App.tsx routing, but guard here too
+  if (user) {
+    return null;
   }
 
   return (
