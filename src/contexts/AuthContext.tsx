@@ -17,24 +17,40 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
+const TIMEOUT_MS = 8000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, timeoutError: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timeoutId = setTimeout(() => reject(new Error(timeoutError)), ms);
+    promise.then(
+      (val) => { clearTimeout(timeoutId); resolve(val); },
+      (err) => { clearTimeout(timeoutId); reject(err); }
+    );
+  });
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AdminUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminLoading, setAdminLoading] = useState(true);
 
-  // Check admin profile
-  const checkAdmin = useCallback(async (userId: string) => {
+  // Check admin profile - returns true if admin profile exists
+  const checkAdmin = useCallback(async (userId: string): Promise<boolean> => {
     setAdminLoading(true);
     try {
-      const { data } = await supabase
-        .from('admin_profiles')
-        .select('id')
-        .eq('id', userId)
-        .maybeSingle();
-      setIsAdmin(!!data);
-    } catch {
+      const query = supabase.from('admin_profiles').select('id').eq('id', userId).maybeSingle();
+      const { data } = await withTimeout(
+        Promise.resolve(query) as Promise<{ data: { id: string } | null; error: any }>,
+        TIMEOUT_MS,
+        'Admin yetkisi kontrolü zaman aşımına uğradı'
+      );
+      const hasAdmin = !!data;
+      setIsAdmin(hasAdmin);
+      return hasAdmin;
+    } catch (err) {
       setIsAdmin(false);
+      throw err;
     } finally {
       setAdminLoading(false);
     }
@@ -45,19 +61,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let mounted = true;
 
     const initAuth = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
+      try {
+        const { data: { session } } = await withTimeout(
+          supabase.auth.getSession(),
+          TIMEOUT_MS,
+          'Oturum kontrolü zaman aşımına uğradı'
+        );
 
-      if (mounted) {
-        if (session?.user) {
-          const adminUser = { id: session.user.id, email: session.user.email || '' };
-          setUser(adminUser);
-          await checkAdmin(session.user.id);
-        } else {
+        if (mounted) {
+          if (session?.user) {
+            const adminUser = { id: session.user.id, email: session.user.email || '' };
+            setUser(adminUser);
+            await checkAdmin(session.user.id);
+          } else {
+            setUser(null);
+            setIsAdmin(false);
+            setAdminLoading(false);
+          }
+          setLoading(false);
+        }
+      } catch {
+        if (mounted) {
           setUser(null);
           setIsAdmin(false);
           setAdminLoading(false);
+          setLoading(false);
         }
-        setLoading(false);
       }
     };
 
@@ -87,13 +116,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     setLoading(true);
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      const { data, error } = await withTimeout(
+        supabase.auth.signInWithPassword({ email, password }),
+        TIMEOUT_MS,
+        'Giriş isteği zaman aşımına uğradı'
+      );
       if (error) throw error;
       if (data.user) {
         const adminUser = { id: data.user.id, email: data.user.email || '' };
         setUser(adminUser);
         // Synchronously verify admin profile BEFORE returning success
-        await checkAdmin(data.user.id);
+        const hasAdmin = await checkAdmin(data.user.id);
+        if (!hasAdmin) {
+          await supabase.auth.signOut();
+          setUser(null);
+          setIsAdmin(false);
+          return { success: false, error: 'Admin yetkisi bulunamadı (admin_profiles kaydı eksik)' };
+        }
         return { success: true };
       }
       throw new Error('Giriş başarısız');
