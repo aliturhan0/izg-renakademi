@@ -23,8 +23,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminLoading, setAdminLoading] = useState(true);
 
-  // Check admin profile
-  const checkAdmin = useCallback(async (userId: string) => {
+  // Check admin profile - only sets adminLoading=true on FIRST call
+  const checkAdmin = useCallback(async (userId: string, isInitial = false) => {
+    if (isInitial) setAdminLoading(true);
     try {
       const { data } = await supabase
         .from('admin_profiles')
@@ -50,7 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (session?.user) {
           const adminUser = { id: session.user.id, email: session.user.email || '' };
           setUser(adminUser);
-          await checkAdmin(session.user.id);
+          await checkAdmin(session.user.id, true); // initial = true
         } else {
           setUser(null);
           setIsAdmin(false);
@@ -67,7 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (session?.user) {
           const adminUser = { id: session.user.id, email: session.user.email || '' };
           setUser(adminUser);
-          checkAdmin(session.user.id);
+          checkAdmin(session.user.id, false); // not initial
         } else {
           setUser(null);
           setIsAdmin(false);
@@ -91,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (data.user) {
         const adminUser = { id: data.user.id, email: data.user.email || '' };
         setUser(adminUser);
-        await checkAdmin(data.user.id);
+        // onAuthStateChange will fire and call checkAdmin
         return { success: true };
       }
       throw new Error('Giriş başarısız');
@@ -100,7 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [checkAdmin]);
+  }, []);
 
   const logout = useCallback(async () => {
     await supabase.auth.signOut();

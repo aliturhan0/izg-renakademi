@@ -1,8 +1,9 @@
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 
 export function RequireAdmin() {
   const { user, loading, isAdmin, adminLoading } = useAuth();
+  const location = useLocation();
 
   if (loading || adminLoading) {
     return (
@@ -13,7 +14,7 @@ export function RequireAdmin() {
   }
 
   if (!user || !isAdmin) {
-    return <Navigate to="/admin/login" replace />;
+    return <Navigate to="/admin/login" replace state={{ from: location }} />;
   }
 
   return <Outlet />;

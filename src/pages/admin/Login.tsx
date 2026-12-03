@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { useAuth } from '../../contexts/AuthContext';
 
 export function AdminLogin() {
-  const { login, user, loading: authLoading } = useAuth();
+  const { login, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState('admin@izgorenakademi.com');
   const [password, setPassword] = useState('password123');
   const [error, setError] = useState('');
@@ -22,7 +23,8 @@ export function AdminLogin() {
     if (!result.success) {
       setError(result.error || 'Giriş başarısız');
     } else {
-      navigate('/admin', { replace: true });
+      const from = location.state?.from?.pathname || '/admin';
+      navigate(from, { replace: true });
     }
     setLoading(false);
   };
@@ -33,11 +35,6 @@ export function AdminLogin() {
         <div className="animate-pulse-soft text-primary text-xl">Yükleniyor...</div>
       </div>
     );
-  }
-
-  // Already logged in - redirect handled by App.tsx routing, but guard here too
-  if (user) {
-    return null;
   }
 
   return (
