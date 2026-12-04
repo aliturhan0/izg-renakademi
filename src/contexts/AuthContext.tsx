@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 interface AdminUser {
   id: string;
   email: string;
+  phone?: string;
 }
 
 interface AuthContextType {
@@ -11,13 +12,19 @@ interface AuthContextType {
   loading: boolean;
   isAdmin: boolean;
   adminLoading: boolean;
-  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  otpVerified: boolean;
+  otpLoading: boolean;
+  otpPhone: string | null;
+  login: (email: string, password: string) => Promise<{ success: boolean; error?: string; requiresOtp?: boolean; phone?: string }>;
+  verifyOtp: (code: string) => Promise<{ success: boolean; error?: string }>;
+  resendOtp: () => Promise<{ success: boolean; error?: string; devCode?: string }>;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
 const TIMEOUT_MS = 8000;
+const DEV_MODE = import.meta.env.DEV;
 
 function withTimeout<T>(promise: Promise<T>, ms: number, timeoutError: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -34,6 +41,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminLoading, setAdminLoading] = useState(true);
+  const [otpVerified, setOtpVerified] = useState(false);
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [otpPhone, setOtpPhone] = useState<string | null>(null);
 
   // Check admin profile - returns true if admin profile exists
   const checkAdmin = useCallback(async (userId: string): Promise<boolean> => {
@@ -133,7 +143,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setIsAdmin(false);
           return { success: false, error: 'Admin yetkisi bulunamadı (admin_profiles kaydı eksik)' };
         }
-        return { success: true };
+        // Generate and send OTP
+        const phone = '555-123-4567'; // Dev phone - in prod get from user profile
+        setOtpPhone(phone);
+
+        // Generate 6-digit code
+        const code = String(Math.floor(100000 + Math.random() * 900000));
+
+        if (DEV_MODE) {
+          // Dev mode: store code in localStorage for testing
+          localStorage.setItem(`otp_${data.user.id}`, code);
+          console.log('[DEV] OTP code:', code);
+        }
+
+        const { error: otpError } = await supabase.rpc('create_admin_otp', {
+          p_user_id: data.user.id,
+          p_phone: phone,
+          p_code: code,
+          p_expires_minutes: 3
+        });
+
+        if (otpError && !DEV_MODE) {
+          console.error('OTP create error:', otpError);
+        }
+
+        setOtpVerified(false);
+        return { success: true, requiresOtp: true, phone };
       }
       throw new Error('Giriş başarısız');
     } catch (err) {
@@ -143,14 +178,92 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [checkAdmin]);
 
+  const verifyOtp = useCallback(async (code: string) => {
+    if (!user) return { success: false, error: 'Oturum bulunamadı' };
+
+    setOtpLoading(true);
+    try {
+      if (DEV_MODE) {
+        const storedCode = localStorage.getItem(`otp_${user.id}`);
+        if (storedCode && storedCode === code) {
+          localStorage.removeItem(`otp_${user.id}`);
+          setOtpVerified(true);
+          return { success: true };
+        }
+        return { success: false, error: 'Geçersiz kod' };
+      }
+
+      const { data, error } = await supabase.rpc('verify_admin_otp', {
+        p_user_id: user.id,
+        p_code: code
+      });
+
+      if (error) throw error;
+
+      if (data?.success) {
+        setOtpVerified(true);
+        return { success: true };
+      }
+
+      return { success: false, error: data?.error || 'Doğrulama başarısız' };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : 'Doğrulama hatası' };
+    } finally {
+      setOtpLoading(false);
+    }
+  }, [user]);
+
+  const resendOtp = useCallback(async () => {
+    if (!user || !otpPhone) return { success: false, error: 'Oturum bulunamadı' };
+
+    setOtpLoading(true);
+    try {
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+
+      if (DEV_MODE) {
+        localStorage.setItem(`otp_${user.id}`, code);
+        console.log('[DEV] OTP code (resend):', code);
+        return { success: true, devCode: code };
+      }
+
+      const { data, error } = await supabase.rpc('resend_admin_otp', {
+        p_user_id: user.id,
+        p_phone: otpPhone,
+        p_expires_minutes: 3
+      });
+
+      if (error) throw error;
+
+      return { success: true, devCode: data?.dev_code };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : 'Kod gönderilemedi' };
+    } finally {
+      setOtpLoading(false);
+    }
+  }, [user, otpPhone]);
+
   const logout = useCallback(async () => {
     await supabase.auth.signOut();
+    if (user) localStorage.removeItem(`otp_${user.id}`);
     setUser(null);
     setIsAdmin(false);
-  }, []);
+    setOtpVerified(false);
+    setOtpPhone(null);
+  }, [user]);
 
   return (
-    <AuthContext.Provider value={{ user, loading, isAdmin, adminLoading, login, logout }}>
+    <AuthContext.Provider value={{
+      user,
+      loading,
+      isAdmin,
+      adminLoading,
+      otpVerified,
+      otpLoading,
+      login,
+      verifyOtp,
+      resendOtp,
+      logout
+    }}>
       {children}
     </AuthContext.Provider>
   );

@@ -8,6 +8,7 @@ import { Complete } from './pages/participant/Complete';
 import { AdminLayout } from './components/admin/AdminLayout';
 import { RequireAdmin } from './components/admin/RequireAdmin';
 import { AdminLogin } from './pages/admin/Login';
+import { OtpVerify } from './pages/admin/OtpVerify';
 import { Dashboard } from './pages/admin/Dashboard';
 import { Participants } from './pages/admin/Participants';
 import { ParticipantReport } from './pages/admin/ParticipantReport';
@@ -30,6 +31,7 @@ function AppRoutes() {
 
       {/* Login page OUTSIDE AdminLayout - no sidebar */}
       <Route path="/admin/login" element={<AdminLogin />} />
+      <Route path="/admin/verify" element={<OtpVerify />} />
 
       {/* Protected admin routes INSIDE AdminLayout + RequireAdmin */}
       <Route element={<AdminLayout />}>
