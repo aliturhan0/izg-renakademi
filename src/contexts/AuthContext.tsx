@@ -15,7 +15,7 @@ interface AuthContextType {
   mfaVerified: boolean;
   mfaLoading: boolean;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string; requiresMfa?: boolean }>;
-  enrollMfa: () => Promise<{ success: boolean; error?: string; qrCode?: string; secret?: string }>;
+  enrollMfa: () => Promise<{ success: boolean; error?: string; qrCode?: string | null; secret?: string; alreadyVerified?: boolean }>;
   verifyMfa: (code: string) => Promise<{ success: boolean; error?: string }>;
   challengeMfa: () => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
@@ -190,6 +190,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       if (listError) throw listError;
 
+      // If verified TOTP factor already exists, don't enroll again - proceed to challenge/verify
+      const verifiedTotp = factors.totp?.find(f => (f.status as string) === 'verified');
+      if (verifiedTotp) {
+        return { success: true, qrCode: null, secret: undefined, alreadyVerified: true };
+      }
+
       // Unenroll any unverified TOTP factors before enrolling new one
       const unverifiedTotp = factors.totp?.find(f => (f.status as string) === 'unverified');
       if (unverifiedTotp) {
@@ -201,21 +207,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (unenrollError) throw unenrollError;
       }
 
-      const { data, error } = await withTimeout(
-        supabase.auth.mfa.enroll({
-          factorType: 'totp',
-          issuer: 'İzgören Akademi',
-          friendlyName: user.email,
-        }),
-        TIMEOUT_MS,
-        'MFA kaydı zaman aşımına uğradı'
-      );
-      if (error) throw error;
+      // Try enroll with unique friendlyName to avoid "already exists" race condition
+      let enrollData: any;
+      let enrollError: any;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const friendlyName = attempt === 0 ? user.email : `${user.email} (${Date.now()})`;
+        const { data, error } = await withTimeout(
+          supabase.auth.mfa.enroll({
+            factorType: 'totp',
+            issuer: 'İzgören Akademi',
+            friendlyName,
+          }),
+          TIMEOUT_MS,
+          'MFA kaydı zaman aşımına uğradı'
+        );
+        enrollData = data;
+        enrollError = error;
+        if (!error) break;
+        // If "already exists" error, retry once with unique name
+        if (error.message?.includes('already exists') && attempt === 0) continue;
+        throw error;
+      }
+      if (enrollError) throw enrollError;
+
       // data.totp contains { qr_code, secret, uri }
       return {
         success: true,
-        qrCode: data.totp?.qr_code,
-        secret: data.totp?.secret
+        qrCode: enrollData.totp?.qr_code,
+        secret: enrollData.totp?.secret
       };
     } catch (err) {
       return { success: false, error: err instanceof Error ? err.message : 'MFA kaydı başarısız' };

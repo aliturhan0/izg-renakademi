@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -15,6 +15,7 @@ export function OtpVerify() {
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [showSecret, setShowSecret] = useState(false);
+  const initializedRef = useRef<{ userId: string; enrolled: boolean } | null>(null);
 
   // If already verified, redirect
   useEffect(() => {
@@ -24,9 +25,13 @@ export function OtpVerify() {
     }
   }, [mfaVerified, user, navigate, location]);
 
-  // Auto-enroll if not enrolled, or challenge if enrolled
+  // Auto-enroll if not enrolled, or challenge if enrolled - run ONCE per user/session
   useEffect(() => {
     if (!user || authLoading || mfaLoading) return;
+
+    if (initializedRef.current?.userId === user.id && initializedRef.current?.enrolled === mfaEnrolled) {
+      return; // Already initialized for this user+enrollment state
+    }
 
     const init = async () => {
       if (!mfaEnrolled) {
@@ -45,6 +50,7 @@ export function OtpVerify() {
           setError(result.error || 'Challenge oluşturulamadı');
         }
       }
+      initializedRef.current = { userId: user.id, enrolled: mfaEnrolled };
     };
     init();
   }, [user, mfaEnrolled, authLoading, mfaLoading, enrollMfa, challengeMfa]);
