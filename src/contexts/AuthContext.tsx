@@ -255,21 +255,64 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       if (listError) throw listError;
 
-      const totpFactor = factors.totp?.find(f => f.status === 'verified' || f.status === 'unverified');
+      // Get any TOTP factor (verified or unverified) - use the first one
+      const totpFactor = factors.totp?.[0];
       if (!totpFactor) {
-        return { success: false, error: 'MFA faktörü bulunamadı' };
+        return { success: false, error: 'MFA faktörü bulunamadı. Lütfen QR kodu tekrar tarayın.' };
       }
 
-      // Verify the factor (this completes enrollment if unverified, or challenges if verified)
-      const { error } = await withTimeout(
-        supabase.auth.mfa.challengeAndVerify({
-          factorId: totpFactor.id,
-          code,
-        }),
-        TIMEOUT_MS,
-        'Doğrulama zaman aşımına uğradı'
-      );
-      if (error) throw error;
+      // If factor is unverified, clean up any other unverified factors first
+      if ((totpFactor.status as string) === 'unverified') {
+        const otherUnverified = factors.totp?.filter(f => f.id !== totpFactor.id && (f.status as string) === 'unverified');
+        for (const f of otherUnverified || []) {
+          await supabase.auth.mfa.unenroll({ factorId: f.id }).catch(() => {});
+        }
+      }
+
+      // Proper flow: challenge first, then challengeAndVerify with challengeId
+      let challengeId: string | undefined;
+      try {
+        const { data: challengeData, error: challengeError } = await withTimeout(
+          supabase.auth.mfa.challenge({ factorId: totpFactor.id }),
+          TIMEOUT_MS,
+          'Challenge oluşturulamadı'
+        );
+        if (challengeError) throw challengeError;
+        challengeId = (challengeData as any)?.challengeId;
+      } catch (challengeErr) {
+        // If challenge fails (e.g., 500), try to clean up and re-enroll
+        const errMsg = challengeErr instanceof Error ? challengeErr.message : 'Challenge hatası';
+        if (errMsg.includes('500') || errMsg.includes('Internal Server Error')) {
+          // Clean up stuck factor and signal re-enroll needed
+          await supabase.auth.mfa.unenroll({ factorId: totpFactor.id }).catch(() => {});
+          return { success: false, error: 'MFA servisi geçici hatası. Lütfen sayfayı yenileyip QR kodu tekrar tarayın.' };
+        }
+        throw challengeErr;
+      }
+
+      // Now verify with the challengeId
+      try {
+        const { error } = await withTimeout(
+          supabase.auth.mfa.challengeAndVerify({
+            factorId: totpFactor.id,
+            challengeId: challengeId!,
+            code,
+          } as any),
+          TIMEOUT_MS,
+          'Doğrulama zaman aşımına uğradı'
+        );
+        if (error) throw error;
+      } catch (verifyErr) {
+        const errMsg = verifyErr instanceof Error ? verifyErr.message : 'Doğrulama hatası';
+        if (errMsg.includes('500') || errMsg.includes('Internal Server Error')) {
+          await supabase.auth.mfa.unenroll({ factorId: totpFactor.id }).catch(() => {});
+          return { success: false, error: 'MFA servisi geçici hatası. Lütfen sayfayı yenileyip QR kodu tekrar tarayın.' };
+        }
+        if (errMsg.includes('Invalid') || errMsg.includes('invalid') || errMsg.includes('Code') || errMsg.includes('code')) {
+          return { success: false, error: 'Geçersiz kod. Lütfen Google Authenticator\'dan yeni 6 haneli kodu girin.' };
+        }
+        throw verifyErr;
+      }
 
       // Check AAL level using getAuthenticatorAssuranceLevel (with timeout)
       const { data } = await withTimeout(
@@ -287,7 +330,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await checkMfaEnrolled();
       return { success: true };
     } catch (err) {
-      return { success: false, error: err instanceof Error ? err.message : 'Doğrulama hatası' };
+      const errMsg = err instanceof Error ? err.message : 'Doğrulama hatası';
+      if (errMsg.includes('500') || errMsg.includes('Internal Server Error')) {
+        return { success: false, error: 'MFA servisi geçici hatası. Lütfen sayfayı yenileyip QR kodu tekrar tarayın.' };
+      }
+      return { success: false, error: errMsg };
     } finally {
       setMfaLoading(false);
     }
