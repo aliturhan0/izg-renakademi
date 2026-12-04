@@ -22,7 +22,7 @@ export function AdminLogin() {
     const result = await login(email, password);
     if (!result.success) {
       setError(result.error || 'Giriş başarısız');
-    } else if (result.requiresOtp) {
+    } else if (result.requiresMfa) {
       navigate('/admin/verify', { replace: true, state: { from: location.state?.from } });
     } else {
       const from = location.state?.from?.pathname || '/admin';

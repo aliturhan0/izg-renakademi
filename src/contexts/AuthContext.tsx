@@ -4,7 +4,6 @@ import { supabase } from '../lib/supabase';
 interface AdminUser {
   id: string;
   email: string;
-  phone?: string;
 }
 
 interface AuthContextType {
@@ -12,19 +11,19 @@ interface AuthContextType {
   loading: boolean;
   isAdmin: boolean;
   adminLoading: boolean;
-  otpVerified: boolean;
-  otpLoading: boolean;
-  otpPhone: string | null;
-  login: (email: string, password: string) => Promise<{ success: boolean; error?: string; requiresOtp?: boolean; phone?: string }>;
-  verifyOtp: (code: string) => Promise<{ success: boolean; error?: string }>;
-  resendOtp: () => Promise<{ success: boolean; error?: string; devCode?: string }>;
+  mfaEnrolled: boolean;
+  mfaVerified: boolean;
+  mfaLoading: boolean;
+  login: (email: string, password: string) => Promise<{ success: boolean; error?: string; requiresMfa?: boolean }>;
+  enrollMfa: () => Promise<{ success: boolean; error?: string; qrCode?: string; secret?: string }>;
+  verifyMfa: (code: string) => Promise<{ success: boolean; error?: string }>;
+  challengeMfa: () => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
 const TIMEOUT_MS = 8000;
-const DEV_MODE = import.meta.env.DEV;
 
 function withTimeout<T>(promise: Promise<T>, ms: number, timeoutError: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -41,9 +40,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminLoading, setAdminLoading] = useState(true);
-  const [otpVerified, setOtpVerified] = useState(false);
-  const [otpLoading, setOtpLoading] = useState(false);
-  const [otpPhone, setOtpPhone] = useState<string | null>(null);
+  const [mfaEnrolled, setMfaEnrolled] = useState(false);
+  const [mfaVerified, setMfaVerified] = useState(false);
+  const [mfaLoading, setMfaLoading] = useState(false);
 
   // Check admin profile - returns true if admin profile exists
   const checkAdmin = useCallback(async (userId: string): Promise<boolean> => {
@@ -66,6 +65,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Check MFA enrollment status
+  const checkMfaEnrolled = useCallback(async () => {
+    try {
+      const { data, error } = await supabase.auth.mfa.listFactors();
+      if (error) throw error;
+      const hasTotp = data.totp?.some(f => f.status === 'verified') ?? false;
+      setMfaEnrolled(hasTotp);
+      return hasTotp;
+    } catch (err) {
+      console.error('MFA check error:', err);
+      setMfaEnrolled(false);
+      return false;
+    }
+  }, []);
+
   // Initial session + auth listener
   useEffect(() => {
     let mounted = true;
@@ -83,10 +97,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             const adminUser = { id: session.user.id, email: session.user.email || '' };
             setUser(adminUser);
             await checkAdmin(session.user.id);
+            await checkMfaEnrolled();
           } else {
             setUser(null);
             setIsAdmin(false);
             setAdminLoading(false);
+            setMfaEnrolled(false);
+            setMfaVerified(false);
           }
           setLoading(false);
         }
@@ -95,6 +112,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(null);
           setIsAdmin(false);
           setAdminLoading(false);
+          setMfaEnrolled(false);
+          setMfaVerified(false);
           setLoading(false);
         }
       }
@@ -108,10 +127,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const adminUser = { id: session.user.id, email: session.user.email || '' };
           setUser(adminUser);
           checkAdmin(session.user.id);
+          checkMfaEnrolled();
         } else {
           setUser(null);
           setIsAdmin(false);
           setAdminLoading(false);
+          setMfaEnrolled(false);
+          setMfaVerified(false);
         }
         setLoading(false);
       }
@@ -121,7 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       mounted = false;
       subscription.unsubscribe();
     };
-  }, [checkAdmin]);
+  }, [checkAdmin, checkMfaEnrolled]);
 
   const login = useCallback(async (email: string, password: string) => {
     setLoading(true);
@@ -143,32 +165,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setIsAdmin(false);
           return { success: false, error: 'Admin yetkisi bulunamadı (admin_profiles kaydı eksik)' };
         }
-        // Generate and send OTP
-        const phone = '555-123-4567'; // Dev phone - in prod get from user profile
-        setOtpPhone(phone);
-
-        // Generate 6-digit code
-        const code = String(Math.floor(100000 + Math.random() * 900000));
-
-        if (DEV_MODE) {
-          // Dev mode: store code in localStorage for testing
-          localStorage.setItem(`otp_${data.user.id}`, code);
-          console.log('[DEV] OTP code:', code);
-        }
-
-        const { error: otpError } = await supabase.rpc('create_admin_otp', {
-          p_user_id: data.user.id,
-          p_phone: phone,
-          p_code: code,
-          p_expires_minutes: 3
-        });
-
-        if (otpError && !DEV_MODE) {
-          console.error('OTP create error:', otpError);
-        }
-
-        setOtpVerified(false);
-        return { success: true, requiresOtp: true, phone };
+        // Check MFA enrollment
+        const enrolled = await checkMfaEnrolled();
+        setMfaVerified(false);
+        return { success: true, requiresMfa: enrolled };
       }
       throw new Error('Giriş başarısız');
     } catch (err) {
@@ -176,80 +176,106 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [checkAdmin]);
+  }, [checkAdmin, checkMfaEnrolled]);
 
-  const verifyOtp = useCallback(async (code: string) => {
+  const enrollMfa = useCallback(async () => {
     if (!user) return { success: false, error: 'Oturum bulunamadı' };
-
-    setOtpLoading(true);
+    setMfaLoading(true);
     try {
-      if (DEV_MODE) {
-        const storedCode = localStorage.getItem(`otp_${user.id}`);
-        if (storedCode && storedCode === code) {
-          localStorage.removeItem(`otp_${user.id}`);
-          setOtpVerified(true);
-          return { success: true };
-        }
-        return { success: false, error: 'Geçersiz kod' };
+      const { data, error } = await supabase.auth.mfa.enroll({
+        factorType: 'totp',
+        issuer: 'İzgören Akademi',
+        friendlyName: user.email,
+      });
+      if (error) throw error;
+      // data.totp contains { qr_code, secret, uri }
+      return {
+        success: true,
+        qrCode: data.totp?.qr_code,
+        secret: data.totp?.secret
+      };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : 'MFA kaydı başarısız' };
+    } finally {
+      setMfaLoading(false);
+    }
+  }, [user]);
+
+  const verifyMfa = useCallback(async (code: string) => {
+    if (!user) return { success: false, error: 'Oturum bulunamadı' };
+    setMfaLoading(true);
+    try {
+      // First list factors to get the factor ID
+      const { data: factors, error: listError } = await supabase.auth.mfa.listFactors();
+      if (listError) throw listError;
+
+      const totpFactor = factors.totp?.find(f => f.status === 'verified' || f.status === 'unverified');
+      if (!totpFactor) {
+        return { success: false, error: 'MFA faktörü bulunamadı' };
       }
 
-      const { data, error } = await supabase.rpc('verify_admin_otp', {
-        p_user_id: user.id,
-        p_code: code
+      // Verify the factor (this completes enrollment if unverified, or challenges if verified)
+      const { error } = await supabase.auth.mfa.challengeAndVerify({
+        factorId: totpFactor.id,
+        code,
       });
-
       if (error) throw error;
 
-      if (data?.success) {
-        setOtpVerified(true);
+      // Check if we got a new session with aal2
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user) {
+        const aal = (session.user as any).aal || 'aal1';
+        const verified = aal === 'aal2';
+        setMfaVerified(verified);
+        if (!verified) {
+          return { success: false, error: 'Doğrulama başarısız, lütfen tekrar deneyin' };
+        }
+        // Update enrolled status
+        await checkMfaEnrolled();
         return { success: true };
       }
 
-      return { success: false, error: data?.error || 'Doğrulama başarısız' };
+      return { success: false, error: 'Oturum yenilenemedi' };
     } catch (err) {
       return { success: false, error: err instanceof Error ? err.message : 'Doğrulama hatası' };
     } finally {
-      setOtpLoading(false);
+      setMfaLoading(false);
     }
-  }, [user]);
+  }, [user, checkMfaEnrolled]);
 
-  const resendOtp = useCallback(async () => {
-    if (!user || !otpPhone) return { success: false, error: 'Oturum bulunamadı' };
-
-    setOtpLoading(true);
+  const challengeMfa = useCallback(async () => {
+    if (!user) return { success: false, error: 'Oturum bulunamadı' };
+    setMfaLoading(true);
     try {
-      const code = String(Math.floor(100000 + Math.random() * 900000));
+      const { data: factors, error: listError } = await supabase.auth.mfa.listFactors();
+      if (listError) throw listError;
 
-      if (DEV_MODE) {
-        localStorage.setItem(`otp_${user.id}`, code);
-        console.log('[DEV] OTP code (resend):', code);
-        return { success: true, devCode: code };
+      const totpFactor = factors.totp?.find(f => f.status === 'verified');
+      if (!totpFactor) {
+        return { success: false, error: 'Doğrulanmış MFA faktörü bulunamadı' };
       }
 
-      const { data, error } = await supabase.rpc('resend_admin_otp', {
-        p_user_id: user.id,
-        p_phone: otpPhone,
-        p_expires_minutes: 3
+      const { error } = await supabase.auth.mfa.challenge({
+        factorId: totpFactor.id,
       });
-
       if (error) throw error;
 
-      return { success: true, devCode: data?.dev_code };
+      // Challenge created, now user needs to provide code via verifyMfa
+      return { success: true };
     } catch (err) {
-      return { success: false, error: err instanceof Error ? err.message : 'Kod gönderilemedi' };
+      return { success: false, error: err instanceof Error ? err.message : 'Challenge hatası' };
     } finally {
-      setOtpLoading(false);
+      setMfaLoading(false);
     }
-  }, [user, otpPhone]);
+  }, [user]);
 
   const logout = useCallback(async () => {
     await supabase.auth.signOut();
-    if (user) localStorage.removeItem(`otp_${user.id}`);
     setUser(null);
     setIsAdmin(false);
-    setOtpVerified(false);
-    setOtpPhone(null);
-  }, [user]);
+    setMfaEnrolled(false);
+    setMfaVerified(false);
+  }, []);
 
   return (
     <AuthContext.Provider value={{
@@ -257,11 +283,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       isAdmin,
       adminLoading,
-      otpVerified,
-      otpLoading,
+      mfaEnrolled,
+      mfaVerified,
+      mfaLoading,
       login,
-      verifyOtp,
-      resendOtp,
+      enrollMfa,
+      verifyMfa,
+      challengeMfa,
       logout
     }}>
       {children}
