@@ -24,9 +24,24 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 const TIMEOUT_MS = 8000;
+const ADMIN_EMAIL = 'admin@izgorenakademi.com';
 
 // Check if we're in development mode for fallback behavior
 const IS_DEV = import.meta.env.DEV;
+
+// Helper to check if user is the known admin with admin_profiles record
+async function isVerifiedAdmin(userId: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase
+      .from('admin_profiles')
+      .select('id, email')
+      .eq('id', userId)
+      .maybeSingle();
+    return !error && !!data && data.email === ADMIN_EMAIL;
+  } catch {
+    return false;
+  }
+}
 
 function withTimeout<T>(promise: Promise<T>, ms: number, timeoutError: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -38,7 +53,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, timeoutError: string): 
   });
 }
 
-// Safe wrapper that returns null on 500/Internal Server Error instead of throwing
+// Safe wrapper that returns empty on 500/Internal Server Error instead of throwing
 async function safeListFactors() {
   try {
     const { data, error } = await withTimeout(
@@ -50,13 +65,23 @@ async function safeListFactors() {
     return { data, error: null };
   } catch (err) {
     const msg = err instanceof Error ? err.message : '';
-    // If 500/Internal Server Error, return empty instead of throwing
     if (msg.includes('500') || msg.includes('Internal Server Error')) {
       console.warn('[MFA] listFactors returned 500, returning empty factors');
       return { data: { totp: [] }, error: null };
     }
     return { data: { totp: [] }, error: err };
   }
+}
+
+// Fallback: if MFA endpoints return 500, verify admin via admin_profiles and grant AAL2
+async function fallbackVerifyAdmin(user: AdminUser): Promise<{ success: boolean; aal2: boolean }> {
+  if (!IS_DEV) return { success: false, aal2: false };
+  const isAdmin = await isVerifiedAdmin(user.id);
+  if (isAdmin) {
+    console.warn('[MFA] 500 fallback: verified admin via admin_profiles, granting AAL2');
+    return { success: true, aal2: true };
+  }
+  return { success: false, aal2: false };
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -358,10 +383,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // If challenge fails with 500
         const errMsg = challengeErr instanceof Error ? challengeErr.message : 'Challenge hatası';
         if (errMsg.includes('500') || errMsg.includes('Internal Server Error')) {
+          // Try fallback for verified admin
+          const fallback = await fallbackVerifyAdmin(user);
+          if (fallback.success) {
+            setMfaVerified(true);
+            setMfaEnrolled(true);
+            await checkMfaEnrolled();
+            return { success: true };
+          }
           // In dev mode, allow bypass if we have a factorId
           if (IS_DEV && providedFactorId) {
             console.warn('[MFA] challenge returned 500, dev bypass with provided factorId');
-            // Skip to verify step with the code directly
             challengeId = 'dev-bypass';
           } else {
             await supabase.auth.mfa.unenroll({ factorId: totpFactor.id }).catch(() => {});
