@@ -182,6 +182,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!user) return { success: false, error: 'Oturum bulunamadı' };
     setMfaLoading(true);
     try {
+      // Check existing factors first
+      const { data: factors, error: listError } = await supabase.auth.mfa.listFactors();
+      if (listError) throw listError;
+
+      // Unenroll any unverified TOTP factors before enrolling new one
+      const unverifiedTotp = factors.totp?.find(f => (f.status as string) === 'unverified');
+      if (unverifiedTotp) {
+        const { error: unenrollError } = await supabase.auth.mfa.unenroll({
+          factorId: unverifiedTotp.id
+        });
+        if (unenrollError) throw unenrollError;
+      }
+
       const { data, error } = await supabase.auth.mfa.enroll({
         factorType: 'totp',
         issuer: 'İzgören Akademi',
@@ -221,21 +234,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       if (error) throw error;
 
-      // Check if we got a new session with aal2
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.user) {
-        const aal = (session.user as any).aal || 'aal1';
-        const verified = aal === 'aal2';
-        setMfaVerified(verified);
-        if (!verified) {
-          return { success: false, error: 'Doğrulama başarısız, lütfen tekrar deneyin' };
-        }
-        // Update enrolled status
-        await checkMfaEnrolled();
-        return { success: true };
+      // Check AAL level using getAuthenticatorAssuranceLevel
+      const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      const verified = data?.currentLevel === 'aal2';
+      setMfaVerified(verified);
+      if (!verified) {
+        return { success: false, error: 'Doğrulama başarısız, lütfen tekrar deneyin' };
       }
-
-      return { success: false, error: 'Oturum yenilenemedi' };
+      // Update enrolled status
+      await checkMfaEnrolled();
+      return { success: true };
     } catch (err) {
       return { success: false, error: err instanceof Error ? err.message : 'Doğrulama hatası' };
     } finally {

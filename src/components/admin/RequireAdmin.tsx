@@ -9,14 +9,13 @@ export function RequireAdmin() {
   const [aalChecked, setAalChecked] = useState(false);
   const [isAal2, setIsAal2] = useState(false);
 
-  // Check AAL level from session
+  // Check AAL level using getAuthenticatorAssuranceLevel
   useEffect(() => {
     if (user) {
       const checkAal = async () => {
         try {
-          const { data: { session } } = await supabase.auth.getSession();
-          const aal = (session?.user as any)?.aal || 'aal1';
-          setIsAal2(aal === 'aal2');
+          const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+          setIsAal2(data?.currentLevel === 'aal2');
         } catch {
           setIsAal2(false);
         } finally {
