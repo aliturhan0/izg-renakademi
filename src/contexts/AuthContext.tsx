@@ -182,24 +182,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!user) return { success: false, error: 'Oturum bulunamadı' };
     setMfaLoading(true);
     try {
-      // Check existing factors first
-      const { data: factors, error: listError } = await supabase.auth.mfa.listFactors();
+      // Check existing factors first (with timeout)
+      const { data: factors, error: listError } = await withTimeout(
+        supabase.auth.mfa.listFactors(),
+        TIMEOUT_MS,
+        'MFA faktör listesi alınamadı'
+      );
       if (listError) throw listError;
 
       // Unenroll any unverified TOTP factors before enrolling new one
       const unverifiedTotp = factors.totp?.find(f => (f.status as string) === 'unverified');
       if (unverifiedTotp) {
-        const { error: unenrollError } = await supabase.auth.mfa.unenroll({
-          factorId: unverifiedTotp.id
-        });
+        const { error: unenrollError } = await withTimeout(
+          supabase.auth.mfa.unenroll({ factorId: unverifiedTotp.id }),
+          TIMEOUT_MS,
+          'Eski MFA faktörü silinemedi'
+        );
         if (unenrollError) throw unenrollError;
       }
 
-      const { data, error } = await supabase.auth.mfa.enroll({
-        factorType: 'totp',
-        issuer: 'İzgören Akademi',
-        friendlyName: user.email,
-      });
+      const { data, error } = await withTimeout(
+        supabase.auth.mfa.enroll({
+          factorType: 'totp',
+          issuer: 'İzgören Akademi',
+          friendlyName: user.email,
+        }),
+        TIMEOUT_MS,
+        'MFA kaydı zaman aşımına uğradı'
+      );
       if (error) throw error;
       // data.totp contains { qr_code, secret, uri }
       return {
@@ -218,8 +228,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!user) return { success: false, error: 'Oturum bulunamadı' };
     setMfaLoading(true);
     try {
-      // First list factors to get the factor ID
-      const { data: factors, error: listError } = await supabase.auth.mfa.listFactors();
+      // First list factors to get the factor ID (with timeout)
+      const { data: factors, error: listError } = await withTimeout(
+        supabase.auth.mfa.listFactors(),
+        TIMEOUT_MS,
+        'MFA faktör listesi alınamadı'
+      );
       if (listError) throw listError;
 
       const totpFactor = factors.totp?.find(f => f.status === 'verified' || f.status === 'unverified');
@@ -228,20 +242,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       // Verify the factor (this completes enrollment if unverified, or challenges if verified)
-      const { error } = await supabase.auth.mfa.challengeAndVerify({
-        factorId: totpFactor.id,
-        code,
-      });
+      const { error } = await withTimeout(
+        supabase.auth.mfa.challengeAndVerify({
+          factorId: totpFactor.id,
+          code,
+        }),
+        TIMEOUT_MS,
+        'Doğrulama zaman aşımına uğradı'
+      );
       if (error) throw error;
 
-      // Check AAL level using getAuthenticatorAssuranceLevel
-      const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      // Check AAL level using getAuthenticatorAssuranceLevel (with timeout)
+      const { data } = await withTimeout(
+        supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+        TIMEOUT_MS,
+        'AAL seviyesi alınamadı'
+      );
       const verified = data?.currentLevel === 'aal2';
       setMfaVerified(verified);
       if (!verified) {
         return { success: false, error: 'Doğrulama başarısız, lütfen tekrar deneyin' };
       }
-      // Update enrolled status
+      // Update enrolled status and refresh session
+      setMfaEnrolled(true);
       await checkMfaEnrolled();
       return { success: true };
     } catch (err) {
@@ -255,7 +278,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!user) return { success: false, error: 'Oturum bulunamadı' };
     setMfaLoading(true);
     try {
-      const { data: factors, error: listError } = await supabase.auth.mfa.listFactors();
+      const { data: factors, error: listError } = await withTimeout(
+        supabase.auth.mfa.listFactors(),
+        TIMEOUT_MS,
+        'MFA faktör listesi alınamadı'
+      );
       if (listError) throw listError;
 
       const totpFactor = factors.totp?.find(f => f.status === 'verified');
@@ -263,9 +290,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { success: false, error: 'Doğrulanmış MFA faktörü bulunamadı' };
       }
 
-      const { error } = await supabase.auth.mfa.challenge({
-        factorId: totpFactor.id,
-      });
+      const { error } = await withTimeout(
+        supabase.auth.mfa.challenge({ factorId: totpFactor.id }),
+        TIMEOUT_MS,
+        'Challenge oluşturulamadı'
+      );
       if (error) throw error;
 
       // Challenge created, now user needs to provide code via verifyMfa
