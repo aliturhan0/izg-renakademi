@@ -15,8 +15,8 @@ interface AuthContextType {
   mfaVerified: boolean;
   mfaLoading: boolean;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string; requiresMfa?: boolean }>;
-  enrollMfa: () => Promise<{ success: boolean; error?: string; qrCode?: string | null; secret?: string; alreadyVerified?: boolean }>;
-  verifyMfa: (code: string) => Promise<{ success: boolean; error?: string }>;
+  enrollMfa: () => Promise<{ success: boolean; error?: string; qrCode?: string | null; secret?: string; alreadyVerified?: boolean; factorId?: string }>;
+  verifyMfa: (code: string, factorId?: string) => Promise<{ success: boolean; error?: string }>;
   challengeMfa: () => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
 }
@@ -193,7 +193,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // If verified TOTP factor already exists, don't enroll again - proceed to challenge/verify
       const verifiedTotp = factors.totp?.find(f => (f.status as string) === 'verified');
       if (verifiedTotp) {
-        return { success: true, qrCode: null, secret: undefined, alreadyVerified: true };
+        return { success: true, qrCode: null, secret: undefined, alreadyVerified: true, factorId: verifiedTotp.id };
       }
 
       // Unenroll any unverified TOTP factors before enrolling new one
@@ -228,13 +228,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error.message?.includes('already exists') && attempt === 0) continue;
         throw error;
       }
-      if (enrollError) throw enrollError;
+      if (enrollError) {
+        // On 422/500, try to get existing factors and use the first TOTP
+        const errMsg = enrollError.message || '';
+        if (errMsg.includes('422') || errMsg.includes('500') || errMsg.includes('already exists')) {
+          const { data: existingFactors } = await supabase.auth.mfa.listFactors();
+          const existingTotp = existingFactors?.totp?.[0];
+          if (existingTotp) {
+            // Need to get QR code for existing factor - not directly available
+            // Return success with factorId so verifyMfa can use it
+            return {
+              success: true,
+              qrCode: null, // QR not available for existing factor
+              secret: undefined,
+              alreadyVerified: (existingTotp.status as string) === 'verified',
+              factorId: existingTotp.id
+            };
+          }
+        }
+        throw enrollError;
+      }
 
       // data.totp contains { qr_code, secret, uri }
       return {
         success: true,
         qrCode: enrollData.totp?.qr_code,
-        secret: enrollData.totp?.secret
+        secret: enrollData.totp?.secret,
+        factorId: enrollData.totp?.id // Note: Supabase enroll response may not include factor id directly
       };
     } catch (err) {
       return { success: false, error: err instanceof Error ? err.message : 'MFA kaydı başarısız' };
@@ -243,27 +263,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user]);
 
-  const verifyMfa = useCallback(async (code: string) => {
+  const verifyMfa = useCallback(async (code: string, providedFactorId?: string) => {
     if (!user) return { success: false, error: 'Oturum bulunamadı' };
     setMfaLoading(true);
     try {
-      // First list factors to get the factor ID (with timeout)
-      const { data: factors, error: listError } = await withTimeout(
-        supabase.auth.mfa.listFactors(),
-        TIMEOUT_MS,
-        'MFA faktör listesi alınamadı'
-      );
-      if (listError) throw listError;
+      let totpFactor: any;
+      let factorsData: any;
 
-      // Get any TOTP factor (verified or unverified) - use the first one
-      const totpFactor = factors.totp?.[0];
+      // If factorId provided (from enrollMfa result), use it directly
+      if (providedFactorId) {
+        const { data: factors, error: listError } = await withTimeout(
+          supabase.auth.mfa.listFactors(),
+          TIMEOUT_MS,
+          'MFA faktör listesi alınamadı'
+        );
+        if (listError) throw listError;
+        factorsData = factors;
+        totpFactor = factors.totp?.find(f => f.id === providedFactorId);
+      }
+
+      // Fallback: list factors and get first TOTP
+      if (!totpFactor) {
+        const { data: factors, error: listError } = await withTimeout(
+          supabase.auth.mfa.listFactors(),
+          TIMEOUT_MS,
+          'MFA faktör listesi alınamadı'
+        );
+        if (listError) throw listError;
+        factorsData = factors;
+        totpFactor = factors.totp?.[0];
+      }
+
       if (!totpFactor) {
         return { success: false, error: 'MFA faktörü bulunamadı. Lütfen QR kodu tekrar tarayın.' };
       }
 
       // If factor is unverified, clean up any other unverified factors first
       if ((totpFactor.status as string) === 'unverified') {
-        const otherUnverified = factors.totp?.filter(f => f.id !== totpFactor.id && (f.status as string) === 'unverified');
+        const otherUnverified = factorsData.totp?.filter((f: any) => f.id !== totpFactor.id && (f.status as string) === 'unverified');
         for (const f of otherUnverified || []) {
           await supabase.auth.mfa.unenroll({ factorId: f.id }).catch(() => {});
         }

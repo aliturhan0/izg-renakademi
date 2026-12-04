@@ -15,11 +15,13 @@ export function OtpVerify() {
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [showSecret, setShowSecret] = useState(false);
+  const [enrolledFactorId, setEnrolledFactorId] = useState<string | null>(null);
   const initializedRef = useRef<{ userId: string; enrolled: boolean } | null>(null);
 
   // If already verified, redirect
   useEffect(() => {
     if (mfaVerified && user) {
+      setEnrolledFactorId(null);
       const from = location.state?.from?.pathname || '/admin';
       navigate(from, { replace: true });
     }
@@ -40,6 +42,10 @@ export function OtpVerify() {
         if (result.success && result.qrCode) {
           setQrCode(result.qrCode);
           setSecret(result.secret || null);
+          if (result.factorId) setEnrolledFactorId(result.factorId);
+        } else if (result.success && result.factorId) {
+          // Enrolled but no QR (existing factor) - store factorId for verification
+          setEnrolledFactorId(result.factorId);
         } else {
           setError(result.error || 'MFA kaydı başlatılamadı');
         }
@@ -64,7 +70,7 @@ export function OtpVerify() {
     setError('');
     setLoading(true);
 
-    const result = await verifyMfa(code);
+    const result = await verifyMfa(code, enrolledFactorId || undefined);
     if (!result.success) {
       setError(result.error || 'Doğrulama başarısız');
     }
