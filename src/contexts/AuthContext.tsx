@@ -196,11 +196,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { success: true, qrCode: null, secret: undefined, alreadyVerified: true, factorId: verifiedTotp.id };
       }
 
-      // Unenroll any unverified TOTP factors before enrolling new one
-      const unverifiedTotp = factors.totp?.find(f => (f.status as string) === 'unverified');
-      if (unverifiedTotp) {
+      // Unenroll ALL unverified TOTP factors before enrolling new one
+      const unverifiedTotps = factors.totp?.filter(f => (f.status as string) === 'unverified') || [];
+      for (const f of unverifiedTotps) {
         const { error: unenrollError } = await withTimeout(
-          supabase.auth.mfa.unenroll({ factorId: unverifiedTotp.id }),
+          supabase.auth.mfa.unenroll({ factorId: f.id }),
           TIMEOUT_MS,
           'Eski MFA faktörü silinemedi'
         );
@@ -229,22 +229,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw error;
       }
       if (enrollError) {
-        // On 422/500, try to get existing factors and use the first TOTP
         const errMsg = enrollError.message || '';
+        // On 422/500/already_exists: list factors, unenroll ALL TOTP, then fresh enroll
         if (errMsg.includes('422') || errMsg.includes('500') || errMsg.includes('already exists')) {
           const { data: existingFactors } = await supabase.auth.mfa.listFactors();
-          const existingTotp = existingFactors?.totp?.[0];
-          if (existingTotp) {
-            // Need to get QR code for existing factor - not directly available
-            // Return success with factorId so verifyMfa can use it
+          const allTotps = existingFactors?.totp || [];
+          // Unenroll all TOTP factors
+          for (const f of allTotps) {
+            await supabase.auth.mfa.unenroll({ factorId: f.id }).catch(() => {});
+          }
+          // Fresh enroll after cleanup
+          const { data: freshData, error: freshError } = await withTimeout(
+            supabase.auth.mfa.enroll({
+              factorType: 'totp',
+              issuer: 'İzgören Akademi',
+              friendlyName: `${user.email} (${Date.now()})`,
+            }),
+            TIMEOUT_MS,
+            'MFA kaydı zaman aşımına uğradı'
+          );
+          if (!freshError && freshData) {
+            // Get the newly created factor ID from listFactors
+            const { data: newFactors } = await supabase.auth.mfa.listFactors();
+            const newTotp = newFactors?.totp?.find(f => (f.status as string) === 'unverified');
             return {
               success: true,
-              qrCode: null, // QR not available for existing factor
-              secret: undefined,
-              alreadyVerified: (existingTotp.status as string) === 'verified',
-              factorId: existingTotp.id
+              qrCode: freshData.totp?.qr_code,
+              secret: freshData.totp?.secret,
+              factorId: newTotp?.id
             };
           }
+        }
+        // If we still have error, check if any factor remains
+        const { data: remainingFactors } = await supabase.auth.mfa.listFactors();
+        const remainingTotp = remainingFactors?.totp?.[0];
+        if (remainingTotp) {
+          return {
+            success: true,
+            qrCode: null,
+            secret: undefined,
+            alreadyVerified: (remainingTotp.status as string) === 'verified',
+            factorId: remainingTotp.id,
+            error: 'QR kodu üretilemedi. Mevcut faktör ile doğrulama yapın.'
+          };
         }
         throw enrollError;
       }
@@ -254,7 +281,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         success: true,
         qrCode: enrollData.totp?.qr_code,
         secret: enrollData.totp?.secret,
-        factorId: enrollData.totp?.id // Note: Supabase enroll response may not include factor id directly
+        factorId: enrollData.totp?.id
       };
     } catch (err) {
       return { success: false, error: err instanceof Error ? err.message : 'MFA kaydı başarısız' };

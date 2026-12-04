@@ -16,6 +16,7 @@ export function OtpVerify() {
   const [secret, setSecret] = useState<string | null>(null);
   const [showSecret, setShowSecret] = useState(false);
   const [enrolledFactorId, setEnrolledFactorId] = useState<string | null>(null);
+  const [needsQrRegeneration, setNeedsQrRegeneration] = useState(false);
   const initializedRef = useRef<{ userId: string; enrolled: boolean } | null>(null);
 
   // If already verified, redirect
@@ -43,11 +44,15 @@ export function OtpVerify() {
           setQrCode(result.qrCode);
           setSecret(result.secret || null);
           if (result.factorId) setEnrolledFactorId(result.factorId);
+          setNeedsQrRegeneration(false);
         } else if (result.success && result.factorId) {
           // Enrolled but no QR (existing factor) - store factorId for verification
           setEnrolledFactorId(result.factorId);
+          setNeedsQrRegeneration(true);
+          if (result.error) setError(result.error);
         } else {
           setError(result.error || 'MFA kaydı başlatılamadı');
+          setNeedsQrRegeneration(false);
         }
       } else {
         // Already enrolled - create challenge
@@ -103,7 +108,7 @@ export function OtpVerify() {
     );
   }
 
-  // Show QR code for enrollment
+  // Show QR code for enrollment (with QR)
   if (!mfaEnrolled && qrCode) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center py-12 px-4">
@@ -177,6 +182,74 @@ export function OtpVerify() {
             </form>
 
             <div className="mt-6 pt-4 border-t border-border dark:border-border-dark">
+              <Button variant="ghost" size="sm" className="w-full text-red-600 dark:text-red-400" onClick={logout}>
+                Çıkış Yap ve Giriş Sayfasına Dön
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  // No QR code but factorId exists - show "QR Kodu Yeniden Oluştur" button
+  if (!mfaEnrolled && enrolledFactorId && needsQrRegeneration) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center py-12 px-4">
+        <Card className="w-full max-w-md animate-fade-in">
+          <CardContent className="pt-8">
+            <div className="text-center mb-8">
+              <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary/10 text-primary mb-4 mx-auto">
+                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                </svg>
+              </div>
+              <h1 className="text-2xl font-bold text-dark dark:text-light mb-1">İki Faktörlü Doğrulama Kurulumu</h1>
+              <p className="text-gray-600 dark:text-gray-400">Google Authenticator ile güvenli giriş</p>
+            </div>
+
+            <div className="mb-6 p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl text-sm text-center">
+              <p className="font-medium text-amber-800 dark:text-amber-200 mb-2">⚠ QR kodu üretilemedi</p>
+              <p className="text-amber-700 dark:text-amber-300">
+                Mevcut MFA faktörü var ancak QR kodu gösterilemiyor.
+                "QR Kodu Yeniden Oluştur" butonuyla yeni QR kod alın.
+              </p>
+            </div>
+
+            <div className="mb-6 p-4 bg-surface dark:bg-surface-dark rounded-xl">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Faktör ID</span>
+              </div>
+              <div className="font-mono text-sm text-primary break-all bg-white dark:bg-gray-800 p-3 rounded-lg border border-border dark:border-border-dark">
+                {enrolledFactorId}
+              </div>
+            </div>
+
+            <div className="mb-6 space-y-3">
+              <Button
+                variant="primary"
+                size="lg"
+                className="w-full"
+                onClick={async () => {
+                  setNeedsQrRegeneration(false);
+                  setError('');
+                  const result = await enrollMfa();
+                  if (result.success && result.qrCode) {
+                    setQrCode(result.qrCode);
+                    setSecret(result.secret || null);
+                    if (result.factorId) setEnrolledFactorId(result.factorId);
+                  } else if (result.success && result.factorId) {
+                    setEnrolledFactorId(result.factorId);
+                    setNeedsQrRegeneration(true);
+                    if (result.error) setError(result.error);
+                  } else {
+                    setError(result.error || 'QR kodu oluşturulamadı');
+                  }
+                }}
+                disabled={mfaLoading}
+              >
+                {mfaLoading ? 'Oluşturuluyor...' : 'QR Kodu Yeniden Oluştur'}
+              </Button>
               <Button variant="ghost" size="sm" className="w-full text-red-600 dark:text-red-400" onClick={logout}>
                 Çıkış Yap ve Giriş Sayfasına Dön
               </Button>
