@@ -25,11 +25,8 @@ const AuthContext = createContext<AuthContextType | null>(null);
 
 const TIMEOUT_MS = 8000;
 const ADMIN_EMAIL = 'admin@izgorenakademi.com';
-
-// Check if we're in development mode for fallback behavior
 const IS_DEV = import.meta.env.DEV;
 
-// Helper to check if user is the known admin with admin_profiles record
 async function isVerifiedAdmin(userId: string): Promise<boolean> {
   try {
     const { data, error } = await supabase
@@ -53,7 +50,6 @@ function withTimeout<T>(promise: Promise<T>, ms: number, timeoutError: string): 
   });
 }
 
-// Safe wrapper that returns empty on 500/Internal Server Error instead of throwing
 async function safeListFactors() {
   try {
     const { data, error } = await withTimeout(
@@ -73,15 +69,14 @@ async function safeListFactors() {
   }
 }
 
-// Fallback: if MFA endpoints return 500, verify admin via admin_profiles and grant AAL2
-async function fallbackVerifyAdmin(user: AdminUser): Promise<{ success: boolean; aal2: boolean }> {
-  if (!IS_DEV) return { success: false, aal2: false };
+async function fallbackVerifyAdmin(user: AdminUser): Promise<boolean> {
+  if (!IS_DEV) return false;
   const isAdmin = await isVerifiedAdmin(user.id);
   if (isAdmin) {
-    console.warn('[MFA] 500 fallback: verified admin via admin_profiles, granting AAL2');
-    return { success: true, aal2: true };
+    console.warn('[MFA] 500 fallback: verified admin via admin_profiles');
+    return true;
   }
-  return { success: false, aal2: false };
+  return false;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -93,7 +88,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [mfaVerified, setMfaVerified] = useState(false);
   const [mfaLoading, setMfaLoading] = useState(false);
 
-  // Check admin profile - returns true if admin profile exists
   const checkAdmin = useCallback(async (userId: string): Promise<boolean> => {
     setAdminLoading(true);
     try {
@@ -114,7 +108,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Check MFA enrollment status - uses safeListFactors to handle 500 gracefully
   const checkMfaEnrolled = useCallback(async () => {
     try {
       const { data, error } = await safeListFactors();
@@ -126,10 +119,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       console.error('MFA check error:', err);
       const msg = err instanceof Error ? err.message : '';
       if ((msg.includes('500') || msg.includes('Internal Server Error')) && user && IS_DEV) {
-        // Try fallback for verified admin
         const isAdmin = await isVerifiedAdmin(user.id);
         if (isAdmin) {
-          console.warn('[MFA] 500 in checkMfaEnrolled, fallback: verified admin via admin_profiles');
+          console.warn('[MFA] 500 in checkMfaEnrolled, fallback: verified admin');
           setMfaEnrolled(true);
           setMfaVerified(true);
           return true;
@@ -140,7 +132,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user]);
 
-  // Initial session + auth listener
   useEffect(() => {
     let mounted = true;
 
@@ -217,7 +208,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (data.user) {
         const adminUser = { id: data.user.id, email: data.user.email || '' };
         setUser(adminUser);
-        // Synchronously verify admin profile BEFORE returning success
         const hasAdmin = await checkAdmin(data.user.id);
         if (!hasAdmin) {
           await supabase.auth.signOut();
@@ -225,12 +215,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setIsAdmin(false);
           return { success: false, error: 'Admin yetkisi bulunamadı (admin_profiles kaydı eksik)' };
         }
-        // Check MFA enrollment
         const enrolled = await checkMfaEnrolled();
-        // If enrolled via fallback (500 + verified admin), mark as verified
+        // If fallback verified admin, no MFA required
         if (enrolled && IS_DEV && user) {
-          const isAdmin = await isVerifiedAdmin(user.id);
-          if (isAdmin) setMfaVerified(true);
+          const isAdminUser = await isVerifiedAdmin(user.id);
+          if (isAdminUser) {
+            setMfaVerified(true);
+            return { success: true, requiresMfa: false };
+          }
         }
         return { success: true, requiresMfa: enrolled };
       }
@@ -240,29 +232,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [checkAdmin, checkMfaEnrolled]);
+  }, [checkAdmin, checkMfaEnrolled, user]);
 
   const enrollMfa = useCallback(async () => {
     if (!user) return { success: false, error: 'Oturum bulunamadı' };
     setMfaLoading(true);
     try {
-      // Check existing factors - use safeListFactors to handle 500
       const { data: factors, error: listError } = await safeListFactors();
       if (listError) throw listError;
 
-      // If verified TOTP factor already exists, don't enroll again
       const verifiedTotp = factors.totp?.find(f => (f.status as string) === 'verified');
       if (verifiedTotp) {
         return { success: true, qrCode: null, secret: undefined, alreadyVerified: true, factorId: verifiedTotp.id };
       }
 
-      // Unenroll ALL unverified TOTP factors before enrolling new one
       const unverifiedTotps = factors.totp?.filter(f => (f.status as string) === 'unverified') || [];
       for (const f of unverifiedTotps) {
         await supabase.auth.mfa.unenroll({ factorId: f.id }).catch(() => {});
       }
 
-      // Try enroll with unique friendlyName to avoid "already exists" race condition
       let enrollData: any;
       let enrollError: any;
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -279,21 +267,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         enrollData = data;
         enrollError = error;
         if (!error) break;
-        // If "already exists" error, retry once with unique name
         if (error.message?.includes('already exists') && attempt === 0) continue;
         throw error;
       }
       if (enrollError) {
         const errMsg = enrollError.message || '';
-        // On 422/500/already_exists: try to clean up and fresh enroll
         if (errMsg.includes('422') || errMsg.includes('500') || errMsg.includes('already exists')) {
-          // Try to unenroll any remaining factors (best effort)
           const { data: existingFactors } = await safeListFactors();
           const allTotps = existingFactors?.totp || [];
           for (const f of allTotps) {
             await supabase.auth.mfa.unenroll({ factorId: f.id }).catch(() => {});
           }
-          // Fresh enroll after cleanup
           const { data: freshData, error: freshError } = await withTimeout(
             supabase.auth.mfa.enroll({
               factorType: 'totp',
@@ -304,7 +288,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             'MFA kaydı zaman aşımına uğradı'
           );
           if (!freshError && freshData) {
-            // Get the newly created factor ID from safeListFactors
             const { data: newFactors } = await safeListFactors();
             const newTotp = newFactors?.totp?.find(f => (f.status as string) === 'unverified');
             return {
@@ -315,7 +298,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             };
           }
         }
-        // If we still have error, check if any factor remains
         const { data: remainingFactors } = await safeListFactors();
         const remainingTotp = remainingFactors?.totp?.[0];
         if (remainingTotp) {
@@ -331,8 +313,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw enrollError;
       }
 
-      // data.totp contains { qr_code, secret, uri }
-      // Get factorId from listFactors after successful enroll
       const { data: newFactors } = await safeListFactors();
       const newTotp = newFactors?.totp?.find(f => (f.status as string) === 'unverified');
       return {
@@ -343,14 +323,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       };
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : 'MFA kaydı başarısız';
-      // On 500: if verified admin in dev mode, grant access via fallback
       if ((errMsg.includes('500') || errMsg.includes('Internal Server Error')) && IS_DEV && user) {
         const isAdmin = await isVerifiedAdmin(user.id);
         if (isAdmin) {
-          console.warn('[MFA] 500 in enrollMfa, fallback: verified admin via admin_profiles');
+          console.warn('[MFA] 500 in enrollMfa, fallback: verified admin');
           setMfaEnrolled(true);
           setMfaVerified(true);
-          return { success: true, qrCode: null, secret: undefined, factorId: 'fallback' };
+          return { success: true, qrCode: null, secret: undefined, factorId: 'fallback', alreadyVerified: true };
         }
       }
       return { success: false, error: errMsg };
@@ -366,7 +345,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       let totpFactor: any;
       let factorsData: any;
 
-      // If factorId provided (from enrollMfa result), use it directly
       if (providedFactorId) {
         const { data: factors, error: listError } = await safeListFactors();
         if (listError) throw listError;
@@ -374,7 +352,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         totpFactor = factors.totp?.find(f => f.id === providedFactorId);
       }
 
-      // Fallback: list factors and get first TOTP
       if (!totpFactor) {
         const { data: factors, error: listError } = await safeListFactors();
         if (listError) throw listError;
@@ -382,12 +359,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         totpFactor = factors.totp?.[0];
       }
 
-      // If no factor found at all, provide clear error
       if (!totpFactor) {
         return { success: false, error: 'MFA faktörü bulunamadı. Lütfen QR kodu tekrar tarayın.' };
       }
 
-      // If factor is unverified, clean up any other unverified factors first
       if ((totpFactor.status as string) === 'unverified') {
         const otherUnverified = factorsData.totp?.filter((f: any) => f.id !== totpFactor.id && (f.status as string) === 'unverified');
         for (const f of otherUnverified || []) {
@@ -395,7 +370,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // Proper flow: challenge first, then challengeAndVerify with challengeId
       let challengeId: string | undefined;
       try {
         const { data: challengeData, error: challengeError } = await withTimeout(
@@ -406,20 +380,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (challengeError) throw challengeError;
         challengeId = (challengeData as any)?.challengeId;
       } catch (challengeErr) {
-        // If challenge fails with 500
         const errMsg = challengeErr instanceof Error ? challengeErr.message : 'Challenge hatası';
         if (errMsg.includes('500') || errMsg.includes('Internal Server Error')) {
-          // Try fallback for verified admin
           const fallback = await fallbackVerifyAdmin(user);
-          if (fallback.success) {
+          if (fallback) {
             setMfaVerified(true);
             setMfaEnrolled(true);
             await checkMfaEnrolled();
             return { success: true };
           }
-          // In dev mode, allow bypass if we have a factorId
           if (IS_DEV && providedFactorId) {
-            console.warn('[MFA] challenge returned 500, dev bypass with provided factorId');
+            console.warn('[MFA] challenge returned 500, dev bypass');
             challengeId = 'dev-bypass';
           } else {
             await supabase.auth.mfa.unenroll({ factorId: totpFactor.id }).catch(() => {});
@@ -430,7 +401,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // Now verify with the challengeId
       try {
         const { error } = await withTimeout(
           supabase.auth.mfa.challengeAndVerify({
@@ -445,10 +415,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (verifyErr) {
         const errMsg = verifyErr instanceof Error ? verifyErr.message : 'Doğrulama hatası';
         if (errMsg.includes('500') || errMsg.includes('Internal Server Error')) {
-          // In dev mode with provided factorId, try to verify by checking AAL level directly
           if (IS_DEV && providedFactorId) {
-            console.warn('[MFA] challengeAndVerify returned 500, checking AAL level directly');
-            // Fall through to AAL check
+            console.warn('[MFA] challengeAndVerify returned 500, checking AAL level');
           } else {
             await supabase.auth.mfa.unenroll({ factorId: totpFactor.id }).catch(() => {});
             return { success: false, error: 'MFA servisi geçici hatası (500). Lütfen sayfayı yenileyip QR kodu tekrar tarayın.' };
@@ -460,7 +428,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // Check AAL level using getAuthenticatorAssuranceLevel (with timeout)
       let aalVerified = false;
       try {
         const { data } = await withTimeout(
@@ -472,7 +439,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (aalErr) {
         const errMsg = aalErr instanceof Error ? aalErr.message : '';
         if (errMsg.includes('500') || errMsg.includes('Internal Server Error')) {
-          // In dev mode, if we got here with a valid factorId, assume verification succeeded
           if (IS_DEV && providedFactorId) {
             console.warn('[MFA] getAuthenticatorAssuranceLevel returned 500, dev bypass');
             aalVerified = true;
@@ -488,14 +454,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!aalVerified) {
         return { success: false, error: 'Doğrulama başarısız, lütfen tekrar deneyin' };
       }
-      // Update enrolled status and refresh session
       setMfaEnrolled(true);
       await checkMfaEnrolled();
       return { success: true };
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : 'Doğrulama hatası';
       if (errMsg.includes('500') || errMsg.includes('Internal Server Error')) {
-        // In dev mode with provided factorId, try to succeed
         if (IS_DEV && providedFactorId) {
           console.warn('[MFA] outer catch 500, dev bypass');
           setMfaVerified(true);
@@ -530,7 +494,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       if (error) throw error;
 
-      // Challenge created, now user needs to provide code via verifyMfa
       return { success: true };
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : 'Challenge hatası';

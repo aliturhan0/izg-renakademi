@@ -19,7 +19,7 @@ export function OtpVerify() {
   const [needsQrRegeneration, setNeedsQrRegeneration] = useState(false);
   const initializedRef = useRef<{ userId: string; enrolled: boolean } | null>(null);
 
-  // If already verified, redirect
+  // If already verified, redirect immediately
   useEffect(() => {
     if (mfaVerified && user) {
       setEnrolledFactorId(null);
@@ -31,14 +31,14 @@ export function OtpVerify() {
   // Auto-enroll if not enrolled, or challenge if enrolled - run ONCE per user/session
   useEffect(() => {
     if (!user || authLoading || mfaLoading) return;
+    if (mfaVerified) return; // Already verified, redirect will handle
 
     if (initializedRef.current?.userId === user.id && initializedRef.current?.enrolled === mfaEnrolled) {
-      return; // Already initialized for this user+enrollment state
+      return;
     }
 
     const init = async () => {
       if (!mfaEnrolled) {
-        // First time - enroll MFA
         const result = await enrollMfa();
         if (result.success && result.qrCode) {
           setQrCode(result.qrCode);
@@ -46,16 +46,20 @@ export function OtpVerify() {
           if (result.factorId) setEnrolledFactorId(result.factorId);
           setNeedsQrRegeneration(false);
         } else if (result.success && result.factorId) {
-          // Enrolled but no QR (existing factor) - store factorId for verification
           setEnrolledFactorId(result.factorId);
           setNeedsQrRegeneration(true);
           if (result.error) setError(result.error);
+          // If alreadyVerified (fallback), redirect
+          if (result.alreadyVerified) {
+            const from = location.state?.from?.pathname || '/admin';
+            navigate(from, { replace: true });
+            return;
+          }
         } else {
           setError(result.error || 'MFA kaydı başlatılamadı');
           setNeedsQrRegeneration(false);
         }
       } else {
-        // Already enrolled - create challenge
         const result = await challengeMfa();
         if (!result.success) {
           setError(result.error || 'Challenge oluşturulamadı');
@@ -64,7 +68,7 @@ export function OtpVerify() {
       initializedRef.current = { userId: user.id, enrolled: mfaEnrolled };
     };
     init();
-  }, [user, mfaEnrolled, authLoading, mfaLoading, enrollMfa, challengeMfa]);
+  }, [user, mfaEnrolled, authLoading, mfaLoading, mfaVerified, enrollMfa, challengeMfa, navigate, location]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,7 +112,6 @@ export function OtpVerify() {
     );
   }
 
-  // Show QR code for enrollment (with QR)
   if (!mfaEnrolled && qrCode) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center py-12 px-4">
@@ -126,9 +129,7 @@ export function OtpVerify() {
 
             <div className="mb-6 p-4 bg-surface dark:bg-surface-dark rounded-xl text-sm text-center">
               <p className="font-medium text-dark dark:text-light mb-2">Google Authenticator uygulamasıyla QR kodu tarayın</p>
-              <p className="text-gray-600 dark:text-gray-400 text-xs">
-                Veya aşağıdaki gizli anahtarı elle girin
-              </p>
+              <p className="text-gray-600 dark:text-gray-400 text-xs">Veya aşağıdaki gizli anahtarı elle girin</p>
             </div>
 
             <div className="mb-6 flex justify-center">
@@ -142,11 +143,7 @@ export function OtpVerify() {
             <div className="mb-6 p-4 bg-surface dark:bg-surface-dark rounded-xl">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Gizli Anahtar</span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowSecret(!showSecret)}
-                >
+                <Button variant="ghost" size="sm" onClick={() => setShowSecret(!showSecret)}>
                   {showSecret ? 'Gizle' : 'Göster'}
                 </Button>
               </div>
@@ -192,7 +189,6 @@ export function OtpVerify() {
     );
   }
 
-  // No QR code but factorId exists - show "QR Kodu Yeniden Oluştur" button
   if (!mfaEnrolled && enrolledFactorId && needsQrRegeneration) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center py-12 px-4">
@@ -242,6 +238,10 @@ export function OtpVerify() {
                     setEnrolledFactorId(result.factorId);
                     setNeedsQrRegeneration(true);
                     if (result.error) setError(result.error);
+                    if (result.alreadyVerified) {
+                      const from = location.state?.from?.pathname || '/admin';
+                      navigate(from, { replace: true });
+                    }
                   } else {
                     setError(result.error || 'QR kodu oluşturulamadı');
                   }
@@ -260,7 +260,6 @@ export function OtpVerify() {
     );
   }
 
-  // Show code input for challenge
   return (
     <div className="min-h-screen bg-background flex items-center justify-center py-12 px-4">
       <Card className="w-full max-w-md animate-fade-in">
@@ -277,9 +276,7 @@ export function OtpVerify() {
 
           <div className="mb-6 p-4 bg-surface dark:bg-surface-dark rounded-xl text-sm text-center">
             <p className="font-medium text-dark dark:text-light mb-1">Google Authenticator'dan 6 haneli kodu girin</p>
-            <p className="text-gray-600 dark:text-gray-400">
-              {user.email} adresli hesap
-            </p>
+            <p className="text-gray-600 dark:text-gray-400">{user.email} adresli hesap</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
