@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
-import type { Participant, Response, Result, Scale, Question, ScoreBand } from '../types';
+import { calculateScores } from '../lib/scoring';
+import type { Participant, Response, Result, Scale, Question, ScoreBand, ParticipantCard } from '../types';
 
 export function useParticipantReport(participantId: string | null) {
   const [participant, setParticipant] = useState<Participant | null>(null);
@@ -9,6 +10,7 @@ export function useParticipantReport(participantId: string | null) {
   const [scales, setScales] = useState<Scale[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [scoreBands, setScoreBands] = useState<ScoreBand[]>([]);
+  const [participantCards, setParticipantCards] = useState<ParticipantCard[]>([]);
   const [inventory, setInventory] = useState<{ title: string; company_name: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +56,12 @@ export function useParticipantReport(participantId: string | null) {
         .eq('participant_id', participantId);
       setResults(resData || []);
 
+      const { data: cardsData } = await supabase
+        .from('participant_cards')
+        .select('*')
+        .eq('participant_id', participantId);
+      setParticipantCards(cardsData || []);
+
       const { data: invData } = await supabase
         .from('inventories')
         .select(`
@@ -76,6 +84,19 @@ export function useParticipantReport(participantId: string | null) {
           (s.score_bands || []).map(b => ({ ...b, scale_id: s.id }))
         ));
       }
+
+      // If no results in DB but we have responses, calculate on-the-fly
+      if ((!resData || resData.length === 0) && (rData && rData.length > 0) && invData?.scales) {
+        const allScales = invData.scales.sort((a: Scale, b: Scale) => a.order_index - b.order_index);
+        const allQuestions = allScales.flatMap((s: Scale & { questions?: Question[] }) =>
+          (s.questions || []).map(q => ({ ...q, scale_id: s.id }))
+        );
+        const allScoreBands = allScales.flatMap((s: Scale & { score_bands?: ScoreBand[] }) =>
+          (s.score_bands || []).map(b => ({ ...b, scale_id: s.id }))
+        );
+        const calculated = calculateScores(allQuestions, rData, allScales, allScoreBands);
+        setResults(calculated);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Rapor yüklenemedi');
     } finally {
@@ -87,5 +108,5 @@ export function useParticipantReport(participantId: string | null) {
     fetchReportData();
   }, [fetchReportData]);
 
-  return { participant, responses, results, scales, questions, scoreBands, inventory, loading, error, refetch: fetchReportData };
+  return { participant, responses, results, scales, questions, scoreBands, participantCards, inventory, loading, error, refetch: fetchReportData };
 }

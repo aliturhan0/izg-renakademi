@@ -84,6 +84,17 @@ export interface Result {
   created_at: string;
 }
 
+export interface ParticipantCard {
+  id: string;
+  participant_id: string;
+  scale_id: string;
+  target_text: string | null;
+  behavior_text: string | null;
+  development_text: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 // Extended types with relations
 export interface QuestionWithScale extends Question {
   scale?: Scale;

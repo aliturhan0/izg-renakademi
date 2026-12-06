@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
-import type { Participant, Response, Result } from '../types';
+import type { Participant, Response, Result, ParticipantCard } from '../types';
 
 const STORAGE_KEY = 'izgoren_participant';
 
@@ -162,6 +162,24 @@ export function useParticipant(assignmentId: string | null) {
     }
   }, [participant]);
 
+  const saveParticipantCards = useCallback(async (cards: Omit<ParticipantCard, 'id' | 'created_at' | 'updated_at'>[]) => {
+    if (!participant) return;
+
+    try {
+      await supabase
+        .from('participant_cards')
+        .upsert(cards.map(c => ({
+          participant_id: participant.id,
+          scale_id: c.scale_id,
+          target_text: c.target_text,
+          behavior_text: c.behavior_text,
+          development_text: c.development_text,
+        })));
+    } catch {
+      // Ignore sync errors
+    }
+  }, [participant]);
+
   const progress = participant ? (responses.length / (participant.assignment_id ? 30 : 1)) * 100 : 0;
 
   return {
@@ -175,6 +193,7 @@ export function useParticipant(assignmentId: string | null) {
     completeParticipant,
     saveResponsesAndComplete,
     saveResults,
+    saveParticipantCards,
     progress: Math.min(100, progress),
     answeredCount: responses.length,
   };

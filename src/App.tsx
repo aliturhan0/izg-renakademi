@@ -5,6 +5,7 @@ import { Welcome } from './pages/participant/Welcome';
 import { InfoForm } from './pages/participant/InfoForm';
 import { Question } from './pages/participant/Question';
 import { Complete } from './pages/participant/Complete';
+import { DevelopmentCards } from './pages/participant/DevelopmentCards';
 import { AdminLayout } from './components/admin/AdminLayout';
 import { RequireAdmin } from './components/admin/RequireAdmin';
 import { AdminLogin } from './pages/admin/Login';
@@ -27,6 +28,7 @@ function AppRoutes() {
       <Route path="/t/:token/info" element={<InfoForm />} />
       <Route path="/t/:token/q/:index" element={<Question />} />
       <Route path="/t/:token/done" element={<Complete />} />
+      <Route path="/t/:token/development-cards" element={<DevelopmentCards />} />
       <Route path="/t/:token/report" element={<div className="min-h-screen flex items-center justify-center bg-background p-4"><div className="text-center"><h1 className="text-2xl font-bold mb-2">Detaylı Rapor</h1><p className="text-gray-600 dark:text-gray-400">Katılımcı raporu için admin panelinden erişin</p></div></div>} />
 
       {/* Login page OUTSIDE AdminLayout - no sidebar */}
