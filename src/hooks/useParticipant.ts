@@ -174,6 +174,15 @@ export function useParticipant(assignmentId: string | null) {
           target_text: c.target_text,
           behavior_text: c.behavior_text,
           development_text: c.development_text,
+          low_score_items: c.low_score_items,
+          why_goal: c.why_goal,
+          if_then_behavior_1: c.if_then_behavior_1,
+          if_then_behavior_2: c.if_then_behavior_2,
+          custom_behavior: c.custom_behavior,
+          how_to_measure: c.how_to_measure,
+          how_to_use_strengths: c.how_to_use_strengths,
+          supporters: c.supporters,
+          summary: c.summary,
         })));
     } catch {
       // Ignore sync errors

@@ -97,7 +97,7 @@ export function Complete() {
   }
 
   if (completionDone) {
-    navigate(`/t/${token}/development-cards`);
+    navigate(`/t/${token}/results`);
     return null;
   }
 

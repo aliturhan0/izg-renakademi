@@ -91,6 +91,16 @@ export interface ParticipantCard {
   target_text: string | null;
   behavior_text: string | null;
   development_text: string | null;
+  // Enhanced fields for Step 3 (Hedef Koy)
+  low_score_items: string | null;           // Düşük puanlı cümleler
+  why_goal: string | null;                   // Neden / 3 aylık hedef
+  if_then_behavior_1: string | null;         // Ne zaman... olduğunda... yapacağım (1)
+  if_then_behavior_2: string | null;         // Ne zaman... olduğunda... yapacağım (2)
+  custom_behavior: string | null;            // Özel davranış
+  how_to_measure: string | null;             // Nasıl anlayacağım
+  how_to_use_strengths: string | null;       // Güçlü yanımı nasıl kullanacağım
+  supporters: string | null;                 // Destekçilerim
+  summary: string | null;                    // Gelişim kartım özeti
   created_at: string;
   updated_at: string;
 }

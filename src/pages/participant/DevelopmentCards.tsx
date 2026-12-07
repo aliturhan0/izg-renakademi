@@ -3,10 +3,11 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { ProgressBar } from '../../components/ui/ProgressBar';
+import { Input } from '../../components/ui/Input';
 import { useInventory } from '../../hooks/useInventory';
 import { useParticipant } from '../../hooks/useParticipant';
 import { analyzeParticipant } from '../../lib/scoring';
-import type { Scale } from '../../types';
+import type { Scale, Question } from '../../types';
 
 export function DevelopmentCards() {
   const { token } = useParams<{ token: string }>();
@@ -21,9 +22,16 @@ export function DevelopmentCards() {
     normalizedScore: number;
     biasLabel: 'consistent' | 'under' | 'over';
     calibratedScore: number;
-    target: string;
-    behavior: string;
-    development: string;
+    // Step 3 fields
+    lowScoreItems: string;
+    whyGoal: string;
+    ifThenBehavior1: string;
+    ifThenBehavior2: string;
+    customBehavior: string;
+    howToMeasure: string;
+    howToUseStrengths: string;
+    supporters: string;
+    summary: string;
   }>>([]);
 
   const allQuestions = getAllQuestions();
@@ -42,21 +50,47 @@ export function DevelopmentCards() {
 
       const data = results.scaleAnalyses.map(a => {
         const scale = getScaleById(a.scaleId)!;
+        // Get low-scoring items for this scale
+        const scaleQuestions = (scale as any).questions || [];
+        const responseMap = new Map(responses.map(r => [r.question_id, r.value]));
+        type ScoredItem = { question: Question; value: number; score: number };
+        const tempItems = scaleQuestions.map((q: Question) => {
+          const value = responseMap.get(q.id);
+          if (value === undefined) return null;
+          let score = value;
+          if (q.reverse_score) score = 6 - value;
+          return { question: q, value, score } as ScoredItem | null;
+        });
+        const scoredItems: ScoredItem[] = [];
+        for (const x of tempItems) {
+          if (x !== null) scoredItems.push(x);
+        }
+        scoredItems.sort((a: ScoredItem, b: ScoredItem) => a.score - b.score);
+        const lowItems = scoredItems.slice(0, 3).map((item: ScoredItem) =>
+          `${item.question.text} (${item.value}/5${item.question.reverse_score ? ' Ters' : ''})`
+        ).join('\n');
+
         return {
           scale,
           normalizedScore: a.normalizedScore,
           biasLabel: a.biasLabel,
           calibratedScore: a.calibratedScore,
-          target: '',
-          behavior: '',
-          development: '',
+          lowScoreItems: lowItems,
+          whyGoal: '',
+          ifThenBehavior1: '',
+          ifThenBehavior2: '',
+          customBehavior: '',
+          howToMeasure: '',
+          howToUseStrengths: '',
+          supporters: '',
+          summary: '',
         };
       });
       setScaleData(data);
     }
   }, [inventory, participant, responses, allQuestions, scales, scoreBands, getScaleById]);
 
-  const handleInputChange = (scaleId: string, field: 'target' | 'behavior' | 'development', value: string) => {
+  const handleInputChange = (scaleId: string, field: string, value: string) => {
     setScaleData(prev => prev.map(d =>
       d.scale.id === scaleId ? { ...d, [field]: value } : d
     ));
@@ -69,13 +103,22 @@ export function DevelopmentCards() {
       const cards = scaleData.map(d => ({
         participant_id: participant.id,
         scale_id: d.scale.id,
-        target_text: d.target || null,
-        behavior_text: d.behavior || null,
-        development_text: d.development || null,
+        target_text: d.whyGoal || null,
+        behavior_text: d.ifThenBehavior1 || d.ifThenBehavior2 || d.customBehavior || null,
+        development_text: d.howToMeasure || d.summary || null,
+        low_score_items: d.lowScoreItems || null,
+        why_goal: d.whyGoal || null,
+        if_then_behavior_1: d.ifThenBehavior1 || null,
+        if_then_behavior_2: d.ifThenBehavior2 || null,
+        custom_behavior: d.customBehavior || null,
+        how_to_measure: d.howToMeasure || null,
+        how_to_use_strengths: d.howToUseStrengths || null,
+        supporters: d.supporters || null,
+        summary: d.summary || null,
       }));
       await saveParticipantCards(cards);
       setSaved(true);
-      setTimeout(() => navigate(`/t/${token}/done`), 1000);
+      setTimeout(() => navigate(`/t/${token}/finished`), 1000);
     } catch (err) {
       console.error('Save cards failed:', err);
     } finally {
@@ -84,7 +127,7 @@ export function DevelopmentCards() {
   };
 
   const handleSkip = () => {
-    navigate(`/t/${token}/done`);
+    navigate(`/t/${token}/finished`);
   };
 
   if (invLoading || partLoading) {
@@ -142,7 +185,7 @@ export function DevelopmentCards() {
 
   return (
     <div className="min-h-screen bg-background py-8 px-4">
-      <ProgressBar value={100} max={100} label="3. Adım: Hedef / Davranış / Gelişim Kartları" className="max-w-4xl mx-auto mb-8 px-4" height="md" />
+      <ProgressBar value={100} max={100} label="3. Adım: Hedef Koy + Gelişim Kartı" className="max-w-4xl mx-auto mb-8 px-4" height="md" />
 
       <div className="max-w-4xl mx-auto space-y-6">
         <Card className="animate-fade-in">
@@ -150,7 +193,7 @@ export function DevelopmentCards() {
             <div className="text-center mb-8">
               <h1 className="text-2xl font-bold text-dark dark:text-light mb-2">Kişisel Gelişim Planı</h1>
               <p className="text-gray-600 dark:text-gray-400">
-                Her yetkinlik için hedeflerinizi, mevcut davranışlarınızı ve gelişim alanlarınızı yazın.
+                Her yetkinlik için düşük puanlı maddeleri inceleyin, hedef koyun ve gelişim kartınızı tamamlayın.
                 Bu kartlar raporunuzda görünecek ve yöneticinizle paylaşılacaktır.
               </p>
             </div>
@@ -172,45 +215,121 @@ export function DevelopmentCards() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                          🎯 Hedef: Ne ulaşmak istiyorum?
+                    {/* 1. Düşük puanlı cümleler */}
+                    {d.lowScoreItems && (
+                      <div className="mb-4 p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl">
+                        <label className="block text-sm font-medium text-amber-800 dark:text-amber-200 mb-1">
+                          📉 Bu Yetkinlikte Düşük Puan Aldığınız Maddeler
                         </label>
-                        <textarea
-                          className="w-full min-h-[80px] px-3 py-2 border border-border dark:border-border-dark rounded-xl bg-white dark:bg-gray-800 text-dark dark:text-light focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent resize-y text-sm"
-                          placeholder="Örn: Takımımla daha etkili iletişim kurup, projeleri zamanında teslim etmek istiyorum."
-                          value={d.target}
-                          onChange={(e) => handleInputChange(d.scale.id, 'target', e.target.value)}
-                          rows={3}
-                        />
+                        <div className="text-sm text-amber-700 dark:text-amber-300 whitespace-pre-wrap bg-white dark:bg-gray-800 p-3 rounded-lg">
+                          {d.lowScoreItems}
+                        </div>
                       </div>
+                    )}
 
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                          📋 Davranış: Şu an nasıl davranıyorum?
-                        </label>
-                        <textarea
-                          className="w-full min-h-[80px] px-3 py-2 border border-border dark:border-border-dark rounded-xl bg-white dark:bg-gray-800 text-dark dark:text-light focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent resize-y text-sm"
-                          placeholder="Örn: Toplantılarda bazen dinlemekten ziyade konuşmaya odaklanıyorum, detayları kaçırıyorum."
-                          value={d.behavior}
-                          onChange={(e) => handleInputChange(d.scale.id, 'behavior', e.target.value)}
-                          rows={3}
-                        />
-                      </div>
+                    {/* 2. Neden / 3 aylık hedef */}
+                    <div className="mb-4">
+                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                        🎯 Neden bu yetkinliği geliştirmek istiyorum? (3 aylık hedefim)
+                      </label>
+                      <textarea
+                        className="w-full min-h-[70px] px-3 py-2 border border-border dark:border-border-dark rounded-xl bg-white dark:bg-gray-800 text-dark dark:text-light focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent resize-y text-sm"
+                        placeholder="Örn: Takımımla daha etkili iletişim kurarak proje teslimat sürelerimizi %20 kısaltmak istiyorum."
+                        value={d.whyGoal}
+                        onChange={(e) => handleInputChange(d.scale.id, 'whyGoal', e.target.value)}
+                        rows={2}
+                      />
+                    </div>
 
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                          🌱 Gelişim: Ne yapmalıyım?
-                        </label>
-                        <textarea
-                          className="w-full min-h-[80px] px-3 py-2 border border-border dark:border-border-dark rounded-xl bg-white dark:bg-gray-800 text-dark dark:text-light focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent resize-y text-sm"
-                          placeholder="Örn: Aktif dinleme tekniklerini uygulayacağım, haftalık 1-1 toplantılar planlayacağım."
-                          value={d.development}
-                          onChange={(e) => handleInputChange(d.scale.id, 'development', e.target.value)}
-                          rows={3}
+                    {/* 3. "Ne zaman ... olduğunda, ... yapacağım." - 2 davranış */}
+                    <div className="mb-4">
+                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                        🔁 If-Then Planları: "Ne zaman ... olduğunda, ... yapacağım." (2 adet)
+                      </label>
+                      <div className="space-y-2">
+                        <Input
+                          label="1. Plan"
+                          placeholder='Örn: Ne zaman toplantıda kararsızlık hissettiğimde, soru sormayı ve özetlemeyi yapacağım.'
+                          value={d.ifThenBehavior1}
+                          onChange={(e) => handleInputChange(d.scale.id, 'ifThenBehavior1', e.target.value)}
+                        />
+                        <Input
+                          label="2. Plan"
+                          placeholder='Örn: Ne zaman e-posta yanıtlamayı ertelediğimde, 5 dakika içinde kısa yanıt verip takip edeceğimi not alacağım.'
+                          value={d.ifThenBehavior2}
+                          onChange={(e) => handleInputChange(d.scale.id, 'ifThenBehavior2', e.target.value)}
                         />
                       </div>
+                    </div>
+
+                    {/* 4. Özel davranış */}
+                    <div className="mb-4">
+                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                        ✨ Özel Davranış: Kendinize özel bir davranış daha ekleyin
+                      </label>
+                      <textarea
+                        className="w-full min-h-[60px] px-3 py-2 border border-border dark:border-border-dark rounded-xl bg-white dark:bg-gray-800 text-dark dark:text-light focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent resize-y text-sm"
+                        placeholder="Örn: Her Cuma 15 dk takım geri bildirimi toplayacağım."
+                        value={d.customBehavior}
+                        onChange={(e) => handleInputChange(d.scale.id, 'customBehavior', e.target.value)}
+                        rows={2}
+                      />
+                    </div>
+
+                    {/* 5. Nasıl anlayacağım */}
+                    <div className="mb-4">
+                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                        📏 Nasıl anlayacağım? (Ölçüm yöntemi)
+                      </label>
+                      <textarea
+                        className="w-full min-h-[60px] px-3 py-2 border border-border dark:border-border-dark rounded-xl bg-white dark:bg-gray-800 text-dark dark:text-light focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent resize-y text-sm"
+                        placeholder="Örn: Haftalık 1-1 toplantı notları, proje teslimat süreleri, takım anketi."
+                        value={d.howToMeasure}
+                        onChange={(e) => handleInputChange(d.scale.id, 'howToMeasure', e.target.value)}
+                        rows={2}
+                      />
+                    </div>
+
+                    {/* 6. Güçlü yanımı nasıl kullanacağım */}
+                    <div className="mb-4">
+                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                        💪 Güçlü yanımı nasıl kullanacağım?
+                      </label>
+                      <textarea
+                        className="w-full min-h-[60px] px-3 py-2 border border-border dark:border-border-dark rounded-xl bg-white dark:bg-gray-800 text-dark dark:text-light focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent resize-y text-sm"
+                        placeholder="Örn: Analitik düşünme becerimi kullanarak sorunları kök neden analizleriyle çözeceğim."
+                        value={d.howToUseStrengths}
+                        onChange={(e) => handleInputChange(d.scale.id, 'howToUseStrengths', e.target.value)}
+                        rows={2}
+                      />
+                    </div>
+
+                    {/* 7. Destekçilerim */}
+                    <div className="mb-4">
+                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                        🤝 Destekçilerim (Kim beni destekleyebilir?)
+                      </label>
+                      <textarea
+                        className="w-full min-h-[60px] px-3 py-2 border border-border dark:border-border-dark rounded-xl bg-white dark:bg-gray-800 text-dark dark:text-light focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent resize-y text-sm"
+                        placeholder="Örn: Yöneticim (haftalık kontrol), Mentorüm (aylık koçluk), Takım arkadaşlarım (günlük geri bildirim)."
+                        value={d.supporters}
+                        onChange={(e) => handleInputChange(d.scale.id, 'supporters', e.target.value)}
+                        rows={2}
+                      />
+                    </div>
+
+                    {/* 8. Gelişim kartım özeti */}
+                    <div className="mb-4">
+                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                        📋 Gelişim Kartım Özeti (Kendinize not)
+                      </label>
+                      <textarea
+                        className="w-full min-h-[70px] px-3 py-2 border border-border dark:border-border-dark rounded-xl bg-white dark:bg-gray-800 text-dark dark:text-light focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent resize-y text-sm"
+                        placeholder="Örn: Bu yetkinlikte ilerleme için if-then planlarımı uygulayacağım, ölçümleri haftalık takip edeceğim, destekçilerimden geri bildirim alacağım."
+                        value={d.summary}
+                        onChange={(e) => handleInputChange(d.scale.id, 'summary', e.target.value)}
+                        rows={3}
+                      />
                     </div>
                   </CardContent>
                 </Card>
@@ -225,10 +344,10 @@ export function DevelopmentCards() {
 
             <div className="flex items-center justify-end gap-4 mt-8 pt-6 border-t border-border dark:border-border-dark">
               <Button variant="ghost" onClick={handleSkip} disabled={saving}>
-                Atla ve Sonuçları Göster
+                Atla ve Bitir
               </Button>
               <Button variant="primary" size="lg" onClick={handleSave} disabled={saving}>
-                {saving ? 'Kaydediliyor...' : saved ? 'Kaydedildi ✓' : 'Kaydet ve Sonuçları Göster'}
+                {saving ? 'Kaydediliyor...' : saved ? 'Kaydedildi ✓' : 'Kaydet ve Tamamla'}
               </Button>
             </div>
           </CardContent>
