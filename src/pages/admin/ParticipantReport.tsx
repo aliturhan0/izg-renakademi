@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Legend
+  RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Legend, Cell
 } from 'recharts';
 import { useParticipantReport } from '../../hooks/useParticipantReport';
 import { analyzeParticipant, getStrengthsAndDevelopmentAreas, type OverallAnalysis, type ScaleAnalysis } from '../../lib/scoring';
@@ -10,7 +10,22 @@ import { Card, CardContent, CardTitle } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 
-const CHART_COLORS = ['#F97316', '#DC2626', '#EA580C', '#B91C1C', '#F59E0B', '#8B5CF6', '#06B6D4', '#10B981'];
+const SCALE_COLORS = [
+  { main: '#6366F1', light: '#818CF8', dark: '#4F46E5', name: 'indigo' },   // Vizyoner Liderlik
+  { main: '#06B6D4', light: '#22D3EE', dark: '#0891B2', name: 'cyan' },      // Etkileşim Becerileri
+  { main: '#10B981', light: '#34D399', dark: '#059669', name: 'emerald' },    // Karar Verme
+  { main: '#F59E0B', light: '#FBBF24', dark: '#D97706', name: 'amber' },      // Takım Geliştirme
+  { main: '#EF4444', light: '#F87171', dark: '#DC2626', name: 'red' },        // Değişim Yönetimi
+];
+
+const RADAR_SERIES = [
+  { dataKey: 'score', name: 'Normalize Puan', stroke: '#6366F1', fill: '#6366F1', fillOpacity: 0.24, strokeWidth: 2.5, strokeDasharray: '0' },
+  { dataKey: 'calibratedScore', name: 'Kalibre Puan', stroke: '#10B981', fill: '#10B981', fillOpacity: 0.22, strokeWidth: 2.5, strokeDasharray: '5 5' },
+  { dataKey: 'fullMark', name: 'Maksimum', stroke: '#9CA3AF', fill: 'none', fillOpacity: 0, strokeWidth: 1.5, strokeDasharray: '4 4' },
+];
+
+const getScaleColor = (idx: number) => SCALE_COLORS[idx % SCALE_COLORS.length].main;
+const getScaleColorLight = (idx: number) => SCALE_COLORS[idx % SCALE_COLORS.length].light;
 
 interface InstructorNote {
   scaleId: string;
@@ -34,7 +49,7 @@ export function ParticipantReport() {
 
   const scaleAnalyses: ScaleAnalysis[] = analysis?.scaleAnalyses || [];
 
-  const reportData = scales.map(scale => {
+  const reportData = useMemo(() => scales.map((scale, idx) => {
     const result = results.find(r => r.scale_id === scale.id);
     const scaleAnalysis = scaleAnalyses.find(a => a.scaleId === scale.id);
     const scaleQuestions = questions.filter(q => q.scale_id === scale.id);
@@ -51,16 +66,19 @@ export function ParticipantReport() {
       calibratedScore: scaleAnalysis?.calibratedScore ?? result?.normalized_score ?? 0,
       biasLabel: scaleAnalysis?.biasLabel ?? 'consistent',
       conflictingPairs: scaleAnalysis?.conflictingPairs ?? [],
+      colorIdx: idx,
+      color: getScaleColor(idx),
+      colorLight: getScaleColorLight(idx),
     };
-  });
+  }), [scales, results, scaleAnalyses, questions]);
 
-  const radarData = reportData.map((d, idx) => ({
+  const radarData = useMemo(() => reportData.map((d) => ({
     name: d.scaleName,
     score: d.normalizedScore,
     calibratedScore: d.calibratedScore,
     fullMark: 100,
-    color: CHART_COLORS[idx % CHART_COLORS.length],
-  }));
+    color: d.color,
+  })), [reportData]);
 
   const { strengths, developmentAreas } = getStrengthsAndDevelopmentAreas(results, scales);
 
@@ -252,15 +270,20 @@ export function ParticipantReport() {
               <CardContent>
                 {strengths.length > 0 ? (
                   <div className="space-y-3">
-                    {strengths.map((s, idx) => (
-                      <div key={s.scale_id} className="p-3 bg-green-50 dark:bg-green-900/20 rounded-xl border border-green-100 dark:border-green-800">
-                        <div className="flex items-center justify-between">
-                          <span className="font-medium text-dark dark:text-light">{idx + 1}. {s.scaleName}</span>
-                          <span className="text-sm font-semibold text-green-600 dark:text-green-400">%{s.normalized_score.toFixed(1)}</span>
+                    {strengths.map((s, idx) => {
+                      const rd = reportData.find(r => r.scaleId === s.scale_id);
+                      const c = rd?.color || '#6366F1';
+                      const cl = rd?.colorLight || '#818CF8';
+                      return (
+                        <div key={s.scale_id} className="p-3 rounded-xl border" style={{ backgroundColor: `${cl}15`, borderColor: `${cl}40` }}>
+                          <div className="flex items-center justify-between">
+                            <span className="font-medium text-dark dark:text-light">{idx + 1}. {s.scaleName}</span>
+                            <span className="text-sm font-semibold" style={{ color: c }}>%{s.normalized_score.toFixed(1)}</span>
+                          </div>
+                          <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">{s.band_label}</p>
                         </div>
-                        <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">{s.band_label}</p>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="text-gray-500 dark:text-gray-400 text-center py-4">Veri yetersiz</p>
@@ -272,15 +295,20 @@ export function ParticipantReport() {
               <CardContent>
                 {developmentAreas.length > 0 ? (
                   <div className="space-y-3">
-                    {developmentAreas.map((d, idx) => (
-                      <div key={d.scale_id} className="p-3 bg-amber-50 dark:bg-amber-900/20 rounded-xl border border-amber-100 dark:border-amber-800">
-                        <div className="flex items-center justify-between">
-                          <span className="font-medium text-dark dark:text-light">{idx + 1}. {d.scaleName}</span>
-                          <span className="text-sm font-semibold text-amber-600 dark:text-amber-400">%{d.normalized_score.toFixed(1)}</span>
+                    {developmentAreas.map((d, idx) => {
+                      const rd = reportData.find(r => r.scaleId === d.scale_id);
+                      const c = rd?.color || '#EF4444';
+                      const cl = rd?.colorLight || '#F87171';
+                      return (
+                        <div key={d.scale_id} className="p-3 rounded-xl border" style={{ backgroundColor: `${cl}15`, borderColor: `${cl}40` }}>
+                          <div className="flex items-center justify-between">
+                            <span className="font-medium text-dark dark:text-light">{idx + 1}. {d.scaleName}</span>
+                            <span className="text-sm font-semibold" style={{ color: c }}>%{d.normalized_score.toFixed(1)}</span>
+                          </div>
+                          <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">{d.band_label}</p>
                         </div>
-                        <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">{d.band_label}</p>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="text-gray-500 dark:text-gray-400 text-center py-4">Veri yetersiz</p>
@@ -313,7 +341,6 @@ export function ParticipantReport() {
                       />
                       <Bar
                         dataKey="normalizedScore"
-                        fill="#F97316"
                         radius={[0, 4, 4, 0]}
                         maxBarSize={40}
                         label={{
@@ -323,7 +350,11 @@ export function ParticipantReport() {
                           fontSize: 11,
                           fontWeight: 'bold',
                         }}
-                      />
+                      >
+                        {reportData.map((d) => (
+                          <Cell key={d.scaleId} fill={d.color} />
+                        ))}
+                      </Bar>
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -339,67 +370,69 @@ export function ParticipantReport() {
                     <RadarChart
                       cx="50%"
                       cy="50%"
-                      innerRadius={30}
-                      outerRadius={110}
+                      innerRadius={25}
+                      outerRadius={100}
                       data={radarData}
                     >
-                      <PolarGrid gridType="polygon" stroke="#E7E5E4" />
+                      <PolarGrid gridType="polygon" stroke="#D1D5DB" strokeWidth={1} />
                       <PolarAngleAxis
                         dataKey="name"
-                        stroke="#6B7280"
+                        stroke="#374151"
                         fontSize={11}
+                        fontWeight={500}
                         tickLine={false}
                       />
                       <PolarRadiusAxis
                         angle={30}
                         domain={[0, 100]}
                         tickCount={5}
-                        stroke="#6B7280"
+                        stroke="#374151"
                         fontSize={10}
                         tickFormatter={(v) => `%${v}`}
+                        axisLine={false}
+                        tickLine={false}
                       />
                       <Tooltip
                         formatter={(value, name) => [`%${(value as number ?? 0).toFixed(1)}`, String(name)]}
+                        contentStyle={{ backgroundColor: '#fff', border: '1px solid #E5E7EB', borderRadius: '8px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
                       />
-                      <Legend />
-                      <Radar
-                        name="Normalize Puan"
-                        dataKey="score"
-                        stroke="#F97316"
-                        fill="#F97316"
-                        fillOpacity={0.15}
-                        strokeWidth={2}
-                        dot={false}
+                      <Legend
+                        layout="horizontal"
+                        align="center"
+                        verticalAlign="bottom"
+                        iconType="circle"
+                        iconSize={8}
+                        formatter={(name) => name}
+                        wrapperStyle={{ paddingTop: '8px', paddingBottom: '4px' }}
                       />
-                      <Radar
-                        name="Kalibre Puan"
-                        dataKey="calibratedScore"
-                        stroke="#8B5CF6"
-                        fill="#8B5CF6"
-                        fillOpacity={0.1}
-                        strokeWidth={2}
-                        strokeDasharray="5 5"
-                        dot={false}
-                      />
-                      <Radar
-                        name="Maksimum"
-                        dataKey="fullMark"
-                        stroke="#9CA3AF"
-                        strokeDasharray="5 5"
-                        strokeWidth={1}
-                        dot={false}
-                      />
+                      {RADAR_SERIES.map((series) => (
+                        <Radar
+                          key={series.dataKey}
+                          name={series.name}
+                          dataKey={series.dataKey}
+                          stroke={series.stroke}
+                          fill={series.fill}
+                          fillOpacity={series.fillOpacity}
+                          strokeWidth={series.strokeWidth}
+                          strokeDasharray={series.strokeDasharray}
+                          dot={false}
+                        />
+                      ))}
                     </RadarChart>
                   </ResponsiveContainer>
                 </div>
-                <div className="flex items-center justify-center gap-4 mt-3 text-sm">
+                <div className="flex items-center justify-center gap-4 mt-3 text-sm flex-wrap">
                   <div className="flex items-center gap-1">
-                    <div className="w-3 h-3 rounded bg-orange-500" />
-                    <span>Normalize Puan</span>
+                    <div className="w-3 h-3 rounded" style={{ backgroundColor: RADAR_SERIES[0].stroke }} />
+                    <span>{RADAR_SERIES[0].name}</span>
                   </div>
                   <div className="flex items-center gap-1">
-                    <div className="w-3 h-3 rounded bg-purple-500" />
-                    <span>Kalibre Puan (Bias Düzeltmeli)</span>
+                    <div className="w-3 h-3 rounded" style={{ backgroundColor: RADAR_SERIES[1].stroke }} />
+                    <span>{RADAR_SERIES[1].name}</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <div className="w-3 h-3 rounded" style={{ backgroundColor: RADAR_SERIES[2].stroke }} />
+                    <span>{RADAR_SERIES[2].name}</span>
                   </div>
                 </div>
               </CardContent>
