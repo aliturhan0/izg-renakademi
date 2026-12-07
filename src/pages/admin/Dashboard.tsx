@@ -281,7 +281,9 @@ export function Dashboard() {
           const assignment = getFirst(p.assignments);
           const inventory = getFirst(assignment?.inventories);
           const inventoryId = safeString(inventory?.id, '');
-          const title = safeString(inventory?.title, 'Bilinmeyen');
+          const rawTitle = safeString(inventory?.title, 'Bilinmeyen');
+          // Clean title: remove " - Company Name" suffix
+          const title = rawTitle.replace(/\s*-\s*[^-]+$/, '');
           const existing = inventoryMap.get(title) || { id: inventoryId, title, count: 0 };
           existing.count++;
           inventoryMap.set(title, existing);
