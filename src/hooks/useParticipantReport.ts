@@ -27,6 +27,7 @@ export function useParticipantReport(participantId: string | null) {
         .select(`
           *,
           assignments:assignment_id (
+            inventory_id,
             token,
             company_id,
             companies:company_id (name),

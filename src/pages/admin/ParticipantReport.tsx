@@ -66,6 +66,8 @@ export function ParticipantReport() {
 
   const cardsMap = new Map(participantCards.map(c => [c.scale_id, c]));
 
+  const hasData = reportData.some(d => d.normalizedScore > 0) || responses.length > 0;
+
   const handlePrint = () => {
     setPrintMode(true);
     setTimeout(() => {
@@ -143,8 +145,6 @@ export function ParticipantReport() {
   const completedDate = participant.completed_at
     ? new Date(participant.completed_at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })
     : 'Tamamlanmamış';
-
-  const hasData = reportData.some(d => d.normalizedScore > 0) || responses.length > 0;
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 pb-12">
