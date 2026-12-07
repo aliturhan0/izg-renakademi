@@ -118,7 +118,7 @@ export function Complete() {
               {participant?.full_name || 'Katılımcı'}, envanteri başarıyla tamamladınız.
             </p>
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              Cevaplarınız kayıt altına alındı. Şimdi gelişim kartlarınızı doldurun.
+              Cevaplarınız kayıt altına alındı. Sonraki adımda sonuçlarınızı görüntüleyin.
             </p>
           </CardContent>
         </Card>
@@ -128,8 +128,8 @@ export function Complete() {
             <p className="text-gray-600 dark:text-gray-400 mb-4">
               Sonraki adımda her yetkinlik için hedeflerinizi, mevcut davranışlarınızı ve gelişim alanlarınızı belirtin.
             </p>
-            <Button variant="primary" size="lg" className="w-full" onClick={() => navigate(`/t/${token}/development-cards`)}>
-              Gelişim Kartlarına Geç →
+            <Button variant="primary" size="lg" className="w-full" onClick={() => navigate(`/t/${token}/results`)}>
+              Sonuçları Gör →
             </Button>
           </CardContent>
         </Card>
