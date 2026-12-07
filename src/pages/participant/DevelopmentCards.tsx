@@ -6,7 +6,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Input } from '../../components/ui/Input';
 import { useInventory } from '../../hooks/useInventory';
 import { useParticipant } from '../../hooks/useParticipant';
-import { analyzeParticipant } from '../../lib/scoring';
+import { calculateScores, analyzeParticipant } from '../../lib/scoring';
 import type { Scale, Question } from '../../types';
 
 export function DevelopmentCards() {
@@ -40,18 +40,19 @@ export function DevelopmentCards() {
 
   useEffect(() => {
     if (inventory && participant && responses.length > 0) {
+      const calculatedResults = calculateScores(allQuestions, responses, scales, scoreBands);
       const results = analyzeParticipant(
         allQuestions,
         responses,
         scales,
         scoreBands,
-        []
+        calculatedResults
       );
 
       const data = results.scaleAnalyses.map(a => {
         const scale = getScaleById(a.scaleId)!;
         // Get low-scoring items for this scale
-        const scaleQuestions = (scale as any).questions || [];
+        const scaleQuestions = scale.questions || [];
         const responseMap = new Map(responses.map(r => [r.question_id, r.value]));
         type ScoredItem = { question: Question; value: number; score: number };
         const tempItems = scaleQuestions.map((q: Question) => {

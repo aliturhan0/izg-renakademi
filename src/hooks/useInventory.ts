@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
 import type { InventoryWithDetails, Assignment, Question, Scale, ScoreBand } from '../types';
 
+type ScaleWithDetails = Scale & { questions?: Question[]; score_bands?: ScoreBand[] };
+
 export function useInventory(token: string) {
   const [inventory, setInventory] = useState<InventoryWithDetails | null>(null);
   const [assignment, setAssignment] = useState<Assignment | null>(null);
@@ -77,7 +79,7 @@ export function useInventory(token: string) {
     );
   }, [inventory]);
 
-  const getScaleById = useCallback((scaleId: string): Scale | undefined => {
+  const getScaleById = useCallback((scaleId: string): ScaleWithDetails | undefined => {
     return inventory?.scales?.find(s => s.id === scaleId);
   }, [inventory]);
 
