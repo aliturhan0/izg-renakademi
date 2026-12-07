@@ -93,7 +93,10 @@ function CompanyPieChart({ data }: { data: CompanyStat[] }) {
                 <Cell key={`cell-${index}`} fill={d.color} />
               ))}
             </Pie>
-            <Tooltip formatter={(value) => [`${safeNumber(value, 0)} katılımcı`, 'Katılımcı']} />
+            <Tooltip
+              formatter={(value, name) => [`${safeNumber(value, 0)} katılımcı`, name as string]}
+              contentStyle={{ backgroundColor: '#fff', border: '1px solid #e5e7eb', borderRadius: '8px', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}
+            />
           </PieChart>
         </ResponsiveContainer>
       </div>
@@ -120,7 +123,10 @@ function InventoryBarChart({ data }: { data: InventoryStat[] }) {
             <CartesianGrid strokeDasharray="3 3" stroke="#E7E5E4" />
             <XAxis type="number" stroke="#6B7280" fontSize={12} />
             <YAxis type="category" dataKey="inventory_title" width={140} stroke="#6B7280" fontSize={12} />
-            <Tooltip formatter={(value) => [`${safeNumber(value, 0)} katılımcı`, 'Katılımcı']} />
+            <Tooltip
+              formatter={(value) => [`${safeNumber(value, 0)} katılımcı`, '']}
+              contentStyle={{ backgroundColor: '#fff', border: '1px solid #e5e7eb', borderRadius: '8px', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}
+            />
             <Bar dataKey="count" fill="#F97316" radius={[0, 4, 4, 0]} maxBarSize={40}>
               {validData.map((d, index) => (
                 <Cell key={`cell-${index}`} fill={d.color} />
