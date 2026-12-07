@@ -5,6 +5,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell
 } from 'recharts';
+import { getCompanyColor, getInventoryColor } from '../../utils/chartColors';
 
 interface Stats {
   totalParticipants: number;
@@ -18,12 +19,14 @@ interface CompanyStat {
   company_id: string;
   company_name: string;
   count: number;
+  color?: string;
 }
 
 interface InventoryStat {
   inventory_id: string;
   inventory_title: string;
   count: number;
+  color?: string;
 }
 
 interface RecentParticipant {
@@ -34,8 +37,6 @@ interface RecentParticipant {
   completed_at: string;
   status: string;
 }
-
-const COLORS = ['#F97316', '#DC2626', '#EA580C', '#B91C1C', '#F59E0B'];
 
 function getFirst<T>(arr: T[] | T | undefined): T | undefined {
   return Array.isArray(arr) ? arr[0] : arr;
@@ -66,7 +67,9 @@ function CompanyPieChart({ data }: { data: CompanyStat[] }) {
   try {
     const validData = data.filter(validateCompanyStat).map(d => ({
       company_name: safeString(d.company_name, 'Bilinmeyen'),
+      company_id: safeString(d.company_id, ''),
       count: safeNumber(d.count, 0),
+      color: d.company_id ? getCompanyColor(d.company_id) : '#F97316',
     }));
     if (validData.length === 0) return <p className="text-gray-500 dark:text-gray-400 text-center py-8">Veri yok</p>;
     return (
@@ -86,8 +89,8 @@ function CompanyPieChart({ data }: { data: CompanyStat[] }) {
                 <span className="text-sm font-medium">{name} (${(percent ? percent * 100 : 0).toFixed(0)}%)</span>
               )}
             >
-              {validData.map((_, index) => (
-                <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+              {validData.map((d, index) => (
+                <Cell key={`cell-${index}`} fill={d.color} />
               ))}
             </Pie>
             <Tooltip formatter={(value) => [`${safeNumber(value, 0)} katılımcı`, 'Katılımcı']} />
@@ -105,7 +108,9 @@ function InventoryBarChart({ data }: { data: InventoryStat[] }) {
   try {
     const validData = data.filter(validateInventoryStat).map(d => ({
       inventory_title: safeString(d.inventory_title, 'Bilinmeyen'),
+      inventory_id: safeString(d.inventory_id, ''),
       count: safeNumber(d.count, 0),
+      color: d.inventory_id ? getInventoryColor(d.inventory_id) : '#F97316',
     }));
     if (validData.length === 0) return <p className="text-gray-500 dark:text-gray-400 text-center py-8">Veri yok</p>;
     return (
@@ -116,7 +121,11 @@ function InventoryBarChart({ data }: { data: InventoryStat[] }) {
             <XAxis type="number" stroke="#6B7280" fontSize={12} />
             <YAxis type="category" dataKey="inventory_title" width={140} stroke="#6B7280" fontSize={12} />
             <Tooltip formatter={(value) => [`${safeNumber(value, 0)} katılımcı`, 'Katılımcı']} />
-            <Bar dataKey="count" fill="#F97316" radius={[0, 4, 4, 0]} maxBarSize={40} />
+            <Bar dataKey="count" fill="#F97316" radius={[0, 4, 4, 0]} maxBarSize={40}>
+              {validData.map((d, index) => (
+                <Cell key={`cell-${index}`} fill={d.color} />
+              ))}
+            </Bar>
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -219,8 +228,9 @@ export function Dashboard() {
           assignments:assignment_id (
             inventory_id,
             inventories:inventory_id (
+              id,
               company_id,
-              companies:company_id (name)
+              companies:company_id (id, name)
             )
           )
         `);
@@ -228,18 +238,19 @@ export function Dashboard() {
       if (companyErr) throw companyErr;
 
       if (companyData?.length) {
-        const companyMap = new Map<string, { name: string; count: number }>();
+        const companyMap = new Map<string, { id: string; name: string; count: number }>();
         companyData.forEach((p: any) => {
           const assignment = getFirst(p.assignments);
           const inventory = assignment?.inventories;
           const company = getFirst(inventory?.companies);
+          const companyId = safeString(company?.id, '');
           const companyName = safeString(company?.name, 'Bilinmeyen');
-          const existing = companyMap.get(companyName) || { name: companyName, count: 0 };
+          const existing = companyMap.get(companyName) || { id: companyId, name: companyName, count: 0 };
           existing.count++;
           companyMap.set(companyName, existing);
         });
         const mapped = Array.from(companyMap.values()).map(c => ({
-          company_id: '',
+          company_id: c.id,
           company_name: safeString(c.name, 'Bilinmeyen'),
           count: safeNumber(c.count, 0),
         })).sort((a, b) => b.count - a.count);
@@ -252,24 +263,25 @@ export function Dashboard() {
         .select(`
           assignment_id,
           assignments:assignment_id (
-            inventories:inventory_id (title)
+            inventories:inventory_id (id, title)
           )
         `);
 
       if (inventoryErr) throw inventoryErr;
 
       if (inventoryData?.length) {
-        const inventoryMap = new Map<string, { title: string; count: number }>();
+        const inventoryMap = new Map<string, { id: string; title: string; count: number }>();
         inventoryData.forEach((p: any) => {
           const assignment = getFirst(p.assignments);
           const inventory = getFirst(assignment?.inventories);
+          const inventoryId = safeString(inventory?.id, '');
           const title = safeString(inventory?.title, 'Bilinmeyen');
-          const existing = inventoryMap.get(title) || { title, count: 0 };
+          const existing = inventoryMap.get(title) || { id: inventoryId, title, count: 0 };
           existing.count++;
           inventoryMap.set(title, existing);
         });
         const mapped = Array.from(inventoryMap.values()).map(i => ({
-          inventory_id: '',
+          inventory_id: i.id,
           inventory_title: safeString(i.title, 'Bilinmeyen'),
           count: safeNumber(i.count, 0),
         })).sort((a, b) => b.count - a.count);
