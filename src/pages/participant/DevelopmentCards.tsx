@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -38,58 +38,63 @@ export function DevelopmentCards() {
   const scales = inventory?.scales || [];
   const scoreBands = scales.flatMap(s => s.score_bands || []);
 
-  useEffect(() => {
-    if (inventory && participant && responses.length > 0) {
-      const calculatedResults = calculateScores(allQuestions, responses, scales, scoreBands);
-      const results = analyzeParticipant(
-        allQuestions,
-        responses,
-        scales,
-        scoreBands,
-        calculatedResults
-      );
+  // Compute analysis with useMemo to avoid re-running on every render
+  const computedData = useMemo(() => {
+    if (!inventory || !participant || responses.length === 0) return null;
+    const calculatedResults = calculateScores(allQuestions, responses, scales, scoreBands);
+    const results = analyzeParticipant(
+      allQuestions,
+      responses,
+      scales,
+      scoreBands,
+      calculatedResults
+    );
 
-      const data = results.scaleAnalyses.map(a => {
-        const scale = getScaleById(a.scaleId)!;
-        // Get low-scoring items for this scale
-        const scaleQuestions = scale.questions || [];
-        const responseMap = new Map(responses.map(r => [r.question_id, r.value]));
-        type ScoredItem = { question: Question; value: number; score: number };
-        const tempItems = scaleQuestions.map((q: Question) => {
-          const value = responseMap.get(q.id);
-          if (value === undefined) return null;
-          let score = value;
-          if (q.reverse_score) score = 6 - value;
-          return { question: q, value, score } as ScoredItem | null;
-        });
-        const scoredItems: ScoredItem[] = [];
-        for (const x of tempItems) {
-          if (x !== null) scoredItems.push(x);
-        }
-        scoredItems.sort((a: ScoredItem, b: ScoredItem) => a.score - b.score);
-        const lowItems = scoredItems.slice(0, 3).map((item: ScoredItem) =>
-          `${item.question.text} (${item.value}/5${item.question.reverse_score ? ' Ters' : ''})`
-        ).join('\n');
-
-        return {
-          scale,
-          normalizedScore: a.normalizedScore,
-          biasLabel: a.biasLabel,
-          calibratedScore: a.calibratedScore,
-          lowScoreItems: lowItems,
-          whyGoal: '',
-          ifThenBehavior1: '',
-          ifThenBehavior2: '',
-          customBehavior: '',
-          howToMeasure: '',
-          howToUseStrengths: '',
-          supporters: '',
-          summary: '',
-        };
+    return results.scaleAnalyses.map(a => {
+      const scale = getScaleById(a.scaleId)!;
+      const scaleQuestions = scale.questions || [];
+      const responseMap = new Map(responses.map(r => [r.question_id, r.value]));
+      type ScoredItem = { question: Question; value: number; score: number };
+      const tempItems = scaleQuestions.map((q: Question) => {
+        const value = responseMap.get(q.id);
+        if (value === undefined) return null;
+        let score = value;
+        if (q.reverse_score) score = 6 - value;
+        return { question: q, value, score } as ScoredItem | null;
       });
-      setScaleData(data);
-    }
+      const scoredItems: ScoredItem[] = [];
+      for (const x of tempItems) {
+        if (x !== null) scoredItems.push(x);
+      }
+      scoredItems.sort((a: ScoredItem, b: ScoredItem) => a.score - b.score);
+      const lowItems = scoredItems.slice(0, 3).map((item: ScoredItem) =>
+        `${item.question.text} (${item.value}/5${item.question.reverse_score ? ' Ters' : ''})`
+      ).join('\n');
+
+      return {
+        scale,
+        normalizedScore: a.normalizedScore,
+        biasLabel: a.biasLabel,
+        calibratedScore: a.calibratedScore,
+        lowScoreItems: lowItems,
+        whyGoal: '',
+        ifThenBehavior1: '',
+        ifThenBehavior2: '',
+        customBehavior: '',
+        howToMeasure: '',
+        howToUseStrengths: '',
+        supporters: '',
+        summary: '',
+      };
+    });
   }, [inventory, participant, responses, allQuestions, scales, scoreBands, getScaleById]);
+
+  // Initialize scaleData only once when computedData is available
+  useEffect(() => {
+    if (computedData && scaleData.length === 0) {
+      setScaleData(computedData);
+    }
+  }, [computedData, scaleData.length]);
 
   const handleInputChange = (scaleId: string, field: string, value: string) => {
     setScaleData(prev => prev.map(d =>
