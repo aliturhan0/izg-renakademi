@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { Card, CardContent, CardTitle } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -38,22 +38,22 @@ export function Reports() {
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [reportData, setReportData] = useState<ReportData[]>([]);
 
-  const fetchCompanies = async () => {
+  const fetchCompanies = useCallback(async () => {
     const { data } = await supabase.from('companies').select('id, name').order('name');
     if (data) setCompanies(data);
-  };
+  }, []);
 
-  const fetchInventories = async () => {
+  const fetchInventories = useCallback(async () => {
     const { data } = await supabase.from('inventories').select('id, title, company_id').order('title');
     if (data) setInventories(data);
-  };
+  }, []);
 
   useEffect(() => {
     fetchCompanies();
     fetchInventories();
   }, [fetchCompanies, fetchInventories]);
 
-  const fetchReportData = async () => {
+  const fetchReportData = useCallback(async () => {
     if (!selectedInventoryId && !selectedCompanyId) return;
     setLoading(true);
     setMessage(null);
@@ -141,11 +141,11 @@ export function Reports() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedCompanyId, selectedInventoryId, inventories]);
 
   useEffect(() => {
     fetchReportData();
-  }, [selectedCompanyId, selectedInventoryId]);
+  }, [fetchReportData]);
 
   const filteredInventories = inventories.filter(
     i => !selectedCompanyId || i.company_id === selectedCompanyId

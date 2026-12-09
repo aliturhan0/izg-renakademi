@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -72,12 +72,12 @@ export function Inventories() {
   const [submitting, setSubmitting] = useState(false);
   const [expandedInventory, setExpandedInventory] = useState<string | null>(null);
 
-  const fetchCompanies = async () => {
+  const fetchCompanies = useCallback(async () => {
     const { data } = await supabase.from('companies').select('id, name').order('name');
     if (data) setCompanies(data);
-  };
+  }, []);
 
-  const fetchInventories = async () => {
+  const fetchInventories = useCallback(async () => {
     try {
       setLoading(true);
       const { data, error } = await supabase
@@ -91,7 +91,7 @@ export function Inventories() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchCompanies();

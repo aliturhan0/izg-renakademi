@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 import { supabase } from '../../lib/supabase';
 import { Card, CardContent, CardTitle } from '../../components/ui/Card';
@@ -40,22 +40,22 @@ export function ExportPage() {
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [previewData, setPreviewData] = useState<ExportParticipant[]>([]);
 
-  const fetchCompanies = async () => {
+  const fetchCompanies = useCallback(async () => {
     const { data } = await supabase.from('companies').select('id, name').order('name');
     if (data) setCompanies(data);
-  };
+  }, []);
 
-  const fetchInventories = async () => {
+  const fetchInventories = useCallback(async () => {
     const { data } = await supabase.from('inventories').select('id, title, company_id').order('title');
     if (data) setInventories(data);
-  };
+  }, []);
 
   useEffect(() => {
     fetchCompanies();
     fetchInventories();
   }, [fetchCompanies, fetchInventories]);
 
-  const fetchPreviewData = async () => {
+  const fetchPreviewData = useCallback(async () => {
     if (!selectedInventoryId) return;
     setLoading(true);
     try {
@@ -117,7 +117,7 @@ export function ExportPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedInventoryId]);
 
   useEffect(() => {
     if (selectedInventoryId) {

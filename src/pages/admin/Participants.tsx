@@ -57,15 +57,15 @@ export function Participants() {
   });
   const [error, setError] = useState<string | null>(null);
 
-  const fetchCompanies = async () => {
+  const fetchCompanies = useCallback(async () => {
     const { data } = await supabase.from('companies').select('id, name').order('name');
     if (data) setCompanies(data);
-  };
+  }, []);
 
-  const fetchInventories = async () => {
+  const fetchInventories = useCallback(async () => {
     const { data } = await supabase.from('inventories').select('id, title, company_id').order('title');
     if (data) setInventories(data);
-  };
+  }, []);
 
   useEffect(() => {
     fetchCompanies();
