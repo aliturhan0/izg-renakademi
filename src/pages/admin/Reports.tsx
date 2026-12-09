@@ -38,11 +38,6 @@ export function Reports() {
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [reportData, setReportData] = useState<ReportData[]>([]);
 
-  useEffect(() => {
-    fetchCompanies();
-    fetchInventories();
-  }, []);
-
   const fetchCompanies = async () => {
     const { data } = await supabase.from('companies').select('id, name').order('name');
     if (data) setCompanies(data);
@@ -52,6 +47,11 @@ export function Reports() {
     const { data } = await supabase.from('inventories').select('id, title, company_id').order('title');
     if (data) setInventories(data);
   };
+
+  useEffect(() => {
+    fetchCompanies();
+    fetchInventories();
+  }, [fetchCompanies, fetchInventories]);
 
   const fetchReportData = async () => {
     if (!selectedInventoryId && !selectedCompanyId) return;

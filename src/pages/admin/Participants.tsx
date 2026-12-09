@@ -57,11 +57,6 @@ export function Participants() {
   });
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetchCompanies();
-    fetchInventories();
-  }, []);
-
   const fetchCompanies = async () => {
     const { data } = await supabase.from('companies').select('id, name').order('name');
     if (data) setCompanies(data);
@@ -71,6 +66,11 @@ export function Participants() {
     const { data } = await supabase.from('inventories').select('id, title, company_id').order('title');
     if (data) setInventories(data);
   };
+
+  useEffect(() => {
+    fetchCompanies();
+    fetchInventories();
+  }, [fetchCompanies, fetchInventories]);
 
   // Memoize filter values to stabilize fetchParticipants
   const filterValues = useMemo(() => ({

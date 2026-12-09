@@ -20,10 +20,6 @@ export function Companies() {
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    fetchCompanies();
-  }, []);
-
   const fetchCompanies = async () => {
     try {
       setLoading(true);
@@ -39,6 +35,10 @@ export function Companies() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchCompanies();
+  }, [fetchCompanies]);
 
   const openCreateModal = () => {
     setEditingCompany(null);

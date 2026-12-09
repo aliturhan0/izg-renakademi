@@ -72,11 +72,6 @@ export function Inventories() {
   const [submitting, setSubmitting] = useState(false);
   const [expandedInventory, setExpandedInventory] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetchCompanies();
-    fetchInventories();
-  }, []);
-
   const fetchCompanies = async () => {
     const { data } = await supabase.from('companies').select('id, name').order('name');
     if (data) setCompanies(data);
@@ -97,6 +92,11 @@ export function Inventories() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchCompanies();
+    fetchInventories();
+  }, [fetchCompanies, fetchInventories]);
 
   const fetchInventoryDetails = async (inventoryId: string) => {
     const inventory = inventories.find(i => i.id === inventoryId);

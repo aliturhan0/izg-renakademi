@@ -64,128 +64,113 @@ function validateRecentParticipant(item: unknown): item is RecentParticipant {
 }
 
 function CompanyPieChart({ data }: { data: CompanyStat[] }) {
-  try {
-    const validData = data.filter(validateCompanyStat).map(d => ({
-      company_name: safeString(d.company_name, 'Bilinmeyen'),
-      company_id: safeString(d.company_id, ''),
-      count: safeNumber(d.count, 0),
-      color: d.company_id ? getCompanyColor(d.company_id) : '#F97316',
-    }));
-    if (validData.length === 0) return <p className="text-gray-500 dark:text-gray-400 text-center py-8">Veri yok</p>;
-    return (
-      <div className="h-64">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={validData}
-              cx="50%"
-              cy="50%"
-              innerRadius={60}
-              outerRadius={100}
-              paddingAngle={2}
-              dataKey="count"
-              nameKey="company_name"
-              label={({ name, percent }) => (
-                <span className="text-sm font-medium">{name} (${(percent ? percent * 100 : 0).toFixed(0)}%)</span>
-              )}
-            >
-              {validData.map((d, index) => (
-                <Cell key={`cell-${index}`} fill={d.color} />
-              ))}
-            </Pie>
-            <Tooltip
-              formatter={(value, name) => [`${safeNumber(value, 0)} katılımcı`, name as string]}
-              contentStyle={{ backgroundColor: '#fff', border: '1px solid #e5e7eb', borderRadius: '8px', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}
-            />
-          </PieChart>
-        </ResponsiveContainer>
-      </div>
-    );
-  } catch (e) {
-    console.error('CompanyPieChart render error:', e);
-    return <p className="text-gray-500 dark:text-gray-400 text-center py-8">Grafik yüklenemedi</p>;
-  }
+  const validData = data.filter(validateCompanyStat).map(d => ({
+    company_name: safeString(d.company_name, 'Bilinmeyen'),
+    company_id: safeString(d.company_id, ''),
+    count: safeNumber(d.count, 0),
+    color: d.company_id ? getCompanyColor(d.company_id) : '#F97316',
+  }));
+  if (validData.length === 0) return <p className="text-gray-500 dark:text-gray-400 text-center py-8">Veri yok</p>;
+  return (
+    <div className="h-64">
+      <ResponsiveContainer width="100%" height="100%">
+        <PieChart>
+          <Pie
+            data={validData}
+            cx="50%"
+            cy="50%"
+            innerRadius={60}
+            outerRadius={100}
+            paddingAngle={2}
+            dataKey="count"
+            nameKey="company_name"
+            label={({ name, percent }) => (
+              <span className="text-sm font-medium">{name} (${(percent ? percent * 100 : 0).toFixed(0)}%)</span>
+            )}
+          >
+            {validData.map((d, index) => (
+              <Cell key={`cell-${index}`} fill={d.color} />
+            ))}
+          </Pie>
+          <Tooltip
+            formatter={(value, name) => [`${safeNumber(value, 0)} katılımcı`, name as string]}
+            contentStyle={{ backgroundColor: '#fff', border: '1px solid #e5e7eb', borderRadius: '8px', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}
+          />
+        </PieChart>
+      </ResponsiveContainer>
+    </div>
+  );
 }
 
 function InventoryBarChart({ data }: { data: InventoryStat[] }) {
-  try {
-    const validData = data.filter(validateInventoryStat).map(d => ({
-      inventory_title: safeString(d.inventory_title, 'Bilinmeyen'),
-      inventory_id: safeString(d.inventory_id, ''),
-      count: safeNumber(d.count, 0),
-      color: d.inventory_id ? getInventoryColor(d.inventory_id) : '#F97316',
-    }));
-    if (validData.length === 0) return <p className="text-gray-500 dark:text-gray-400 text-center py-8">Veri yok</p>;
-    return (
-      <div className="h-64">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={validData} layout="vertical">
-            <CartesianGrid strokeDasharray="3 3" stroke="#E7E5E4" />
-            <XAxis type="number" stroke="#6B7280" fontSize={12} />
-            <YAxis type="category" dataKey="inventory_title" width={140} stroke="#6B7280" fontSize={12} />
-            <Tooltip
-              formatter={(value) => [`${safeNumber(value, 0)} katılımcı`, '']}
-              contentStyle={{ backgroundColor: '#fff', border: '1px solid #e5e7eb', borderRadius: '8px', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}
-            />
-            <Bar dataKey="count" fill="#F97316" radius={[0, 4, 4, 0]} maxBarSize={40}>
-              {validData.map((d, index) => (
-                <Cell key={`cell-${index}`} fill={d.color} />
-              ))}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-    );
-  } catch (e) {
-    console.error('InventoryBarChart render error:', e);
-    return <p className="text-gray-500 dark:text-gray-400 text-center py-8">Grafik yüklenemedi</p>;
-  }
+  const validData = data.filter(validateInventoryStat).map(d => ({
+    inventory_title: safeString(d.inventory_title, 'Bilinmeyen'),
+    inventory_id: safeString(d.inventory_id, ''),
+    count: safeNumber(d.count, 0),
+    color: d.inventory_id ? getInventoryColor(d.inventory_id) : '#F97316',
+  }));
+  if (validData.length === 0) return <p className="text-gray-500 dark:text-gray-400 text-center py-8">Veri yok</p>;
+  return (
+    <div className="h-64">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={validData} layout="vertical">
+          <CartesianGrid strokeDasharray="3 3" stroke="#E7E5E4" />
+          <XAxis type="number" stroke="#6B7280" fontSize={12} />
+          <YAxis type="category" dataKey="inventory_title" width={140} stroke="#6B7280" fontSize={12} />
+          <Tooltip
+            formatter={(value) => [`${safeNumber(value, 0)} katılımcı`, '']}
+            contentStyle={{ backgroundColor: '#fff', border: '1px solid #e5e7eb', borderRadius: '8px', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}
+          />
+          <Bar dataKey="count" fill="#F97316" radius={[0, 4, 4, 0]} maxBarSize={40}>
+            {validData.map((d, index) => (
+              <Cell key={`cell-${index}`} fill={d.color} />
+            ))}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
 }
 
 function RecentParticipantsTable({ data }: { data: RecentParticipant[] }) {
-  try {
-    const validData = data.filter(validateRecentParticipant);
-    if (validData.length === 0) return <p className="text-gray-500 dark:text-gray-400 text-center py-8">Henüz katılımcı yok</p>;
-    return (
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-gray-500 dark:text-gray-400 border-b border-border dark:border-border-dark">
-              <th className="pb-3 font-medium">Katılımcı</th>
-              <th className="pb-3 font-medium">Şirket</th>
-              <th className="pb-3 font-medium">Envanter</th>
-              <th className="pb-3 font-medium">Durum</th>
-              <th className="pb-3 font-medium">Tarih</th>
+  const validData = data.filter(validateRecentParticipant);
+  if (validData.length === 0) return <p className="text-gray-500 dark:text-gray-400 text-center py-8">Henüz katılımcı yok</p>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-gray-500 dark:text-gray-400 border-b border-border dark:border-border-dark">
+            <th className="pb-3 font-medium">Katılımcı</th>
+            <th className="pb-3 font-medium">Şirket</th>
+            <th className="pb-3 font-medium">Envanter</th>
+            <th className="pb-3 font-medium">Durum</th>
+            <th className="pb-3 font-medium">Tarih</th>
+          </tr>
+        </thead>
+        <tbody>
+          {validData.map(p => (
+            <tr key={safeString(p.id)} className="border-b border-border/50 dark:border-border-dark/50">
+              <td className="py-3 font-medium text-dark dark:text-light">{safeString(p.full_name)}</td>
+              <td className="py-3 text-gray-600 dark:text-gray-400">{safeString(p.company_name)}</td>
+              <td className="py-3 text-gray-600 dark:text-gray-400">{safeString(p.inventory_title)}</td>
+              <td className="py-3">
+                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                  p.status === 'Tamamlandı'
+                    ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                    : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
+                }`}>
+                  {safeString(p.status)}
+                </span>
+              </td>
+              <td className="py-3 text-gray-500 dark:text-gray-400">
+                {p.completed_at ? new Date(p.completed_at).toLocaleDateString('tr-TR') : '-'}
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {validData.map(p => (
-              <tr key={safeString(p.id)} className="border-b border-border/50 dark:border-border-dark/50">
-                <td className="py-3 font-medium text-dark dark:text-light">{safeString(p.full_name)}</td>
-                <td className="py-3 text-gray-600 dark:text-gray-400">{safeString(p.company_name)}</td>
-                <td className="py-3 text-gray-600 dark:text-gray-400">{safeString(p.inventory_title)}</td>
-                <td className="py-3">
-                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                    p.status === 'Tamamlandı'
-                      ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
-                      : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
-                  }`}>
-                    {safeString(p.status)}
-                  </span>
-                </td>
-                <td className="py-3 text-gray-500 dark:text-gray-400">
-                  {p.completed_at ? new Date(p.completed_at).toLocaleDateString('tr-TR') : '-'}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
-  } catch (e) {
-    console.error('RecentParticipantsTable render error:', e);
-    return <p className="text-gray-500 dark:text-gray-400 text-center py-8">Tablo yüklenemedi</p>;
-  }
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 export function Dashboard() {
@@ -201,10 +186,6 @@ export function Dashboard() {
   const [recentParticipants, setRecentParticipants] = useState<RecentParticipant[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetchDashboardData();
-  }, []);
 
   const fetchDashboardData = async () => {
     try {
@@ -340,6 +321,10 @@ export function Dashboard() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, [fetchDashboardData]);
 
   if (loading) {
     return (

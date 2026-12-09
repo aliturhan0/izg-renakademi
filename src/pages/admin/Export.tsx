@@ -40,11 +40,6 @@ export function ExportPage() {
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [previewData, setPreviewData] = useState<ExportParticipant[]>([]);
 
-  useEffect(() => {
-    fetchCompanies();
-    fetchInventories();
-  }, []);
-
   const fetchCompanies = async () => {
     const { data } = await supabase.from('companies').select('id, name').order('name');
     if (data) setCompanies(data);
@@ -54,6 +49,11 @@ export function ExportPage() {
     const { data } = await supabase.from('inventories').select('id, title, company_id').order('title');
     if (data) setInventories(data);
   };
+
+  useEffect(() => {
+    fetchCompanies();
+    fetchInventories();
+  }, [fetchCompanies, fetchInventories]);
 
   const fetchPreviewData = async () => {
     if (!selectedInventoryId) return;
